@@ -57,8 +57,8 @@ class GraphQlWorkspacePathsTest extends Unit
                 . '{"cpath": "/", "read": true, "create": false, "update": false, "delete": false}.',
             ],
             (new GraphQlWorkspacePaths())->unresolved(['workspaces' => [
-                'object' => [['cpath' => '/', 'read' => null, 'create' => [], 'update' => 'false', 'cid' => '1']],
-                'document' => [['cpath' => '/', 'read' => true, 'Delete' => 0]],
+                'object' => [['cpath' => '/', 'read' => null, 'create' => [], 'update' => 'false', 'cid' => 'one']],
+                'document' => [['cpath' => '/', 'read' => true, 'Delete' => 'no']],
             ]]),
         );
     }

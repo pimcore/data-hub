@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Pimcore\Bundle\DataHubBundle\Proposal\GraphQl;
 
 use function array_is_list;
+use function ctype_digit;
 use function implode;
 use function in_array;
 use function is_array;
@@ -135,13 +136,25 @@ final readonly class GraphQlWorkspacePaths
         $mistyped = [];
         foreach ($entry as $key => $value) {
             $flag = strtolower((string) $key);
-            if (in_array($flag, self::FLAGS, true) && !is_bool($value)) {
+            if (in_array($flag, self::FLAGS, true) && !self::isFlag($value)) {
                 $mistyped[] = sprintf('%s must be true or false', $key);
-            } elseif ($flag === 'cid' && !is_int($value)) {
+            } elseif ($flag === 'cid' && !self::isId($value)) {
                 $mistyped[] = sprintf('%s must be the element id as an integer, or be left out', $key);
             }
         }
 
         return $mistyped;
+    }
+
+    /** what the bool setter reads as the flag shown: older saves store 0/1 */
+    private static function isFlag(mixed $value): bool
+    {
+        return is_bool($value) || in_array($value, [0, 1, '0', '1'], true);
+    }
+
+    /** what the int setter reads as the same id: older saves store it as a digit string */
+    private static function isId(mixed $value): bool
+    {
+        return is_int($value) || (is_string($value) && ctype_digit($value));
     }
 }
