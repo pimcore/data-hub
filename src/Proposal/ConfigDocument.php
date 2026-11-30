@@ -14,6 +14,8 @@ declare(strict_types=1);
 
 namespace Pimcore\Bundle\DataHubBundle\Proposal;
 
+use function array_filter;
+use const ARRAY_FILTER_USE_BOTH;
 use function array_is_list;
 use function array_key_exists;
 use function array_keys;
@@ -194,11 +196,8 @@ final class ConfigDocument
         $state = $stored;
         $perEntity = $policy instanceof PerEntityMergeInterface ? $policy->perEntityPaths() : [];
 
-        foreach ($proposed as $section => $value) {
+        foreach (self::withoutEmptySections($proposed, $state) as $section => $value) {
             $section = (string) $section;
-            if ($value === null || ($value === [] && self::isMap($state[$section] ?? null))) {
-                continue;
-            }
             if (!is_array($value) || array_is_list($value)) {
                 $state[$section] = $value;
 
@@ -239,6 +238,22 @@ final class ConfigDocument
         }
 
         return $scalar;
+    }
+
+    /**
+     * @param array<string, mixed> $proposed
+     * @param array<string, mixed> $stored
+     *
+     * @return array<string, mixed>
+     */
+    private static function withoutEmptySections(array $proposed, array $stored): array
+    {
+        return array_filter(
+            $proposed,
+            static fn (mixed $value, string|int $section): bool => $value !== null
+                && ($value !== [] || !self::isMap($stored[(string) $section] ?? null)),
+            ARRAY_FILTER_USE_BOTH,
+        );
     }
 
     private static function isMap(mixed $value): bool

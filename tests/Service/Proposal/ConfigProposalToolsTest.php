@@ -50,6 +50,8 @@ class ConfigProposalToolsTest extends Unit
 {
     private const string TOOL = 'webhook_config_propose';
 
+    private const string ORDER_HOOKS = 'Order hooks';
+
     private const string TOO_LONG = 'name is too long';
 
     private const string UNCHANGED = 'This leaves the webhook configuration "orders" exactly as it is';
@@ -107,7 +109,7 @@ class ConfigProposalToolsTest extends Unit
     public function testTheListShowsOnlyThisAdaptersConfigurationsTheUserMayRead(): void
     {
         $this->stored->put($this->configuration('orders', [
-            'general' => ['group' => 'shop', 'description' => 'Order hooks', 'active' => 1],
+            'general' => ['group' => 'shop', 'description' => self::ORDER_HOOKS, 'active' => 1],
             'eventsSchema' => ['events' => ['pimcore.dataobject.postUpdate']],
         ]));
         $this->stored->put($this->configuration('hidden', ['general' => []], allowed: []));
@@ -119,7 +121,7 @@ class ConfigProposalToolsTest extends Unit
         $this->assertSame(['configurations' => [[
             'name' => 'orders',
             'group' => 'shop',
-            'description' => 'Order hooks',
+            'description' => self::ORDER_HOOKS,
             'active' => true,
             'events' => ['pimcore.dataobject.postUpdate'],
         ]]], $this->payload($result));
@@ -504,15 +506,22 @@ class ConfigProposalToolsTest extends Unit
     public function testASectionSentEmptyKeepsItsStoredKeys(array|string $document): void
     {
         $this->stored->put($this->configuration('orders', [
-            'general' => ['active' => true, 'description' => 'Order hooks', 'group' => 'shop'],
+            'general' => ['active' => true, 'description' => self::ORDER_HOOKS, 'group' => 'shop'],
             'eventsSchema' => ['events' => ['a']],
         ]));
 
-        $result = $this->tools($this->admin())->propose(new RecordingConfigPolicy(), self::TOOL, 'orders', $document, null);
+        $result = $this->tools($this->admin())
+            ->propose(new RecordingConfigPolicy(), self::TOOL, 'orders', $document, null);
 
         $this->assertFalse($result->isError);
         $this->assertSame(
-            ['active' => true, 'description' => 'Order hooks', 'group' => 'shop', 'name' => 'orders', 'type' => 'webhooks'],
+            [
+                'active' => true,
+                'description' => self::ORDER_HOOKS,
+                'group' => 'shop',
+                'name' => 'orders',
+                'type' => 'webhooks',
+            ],
             $this->recorded[0][2]['subjectState']['general'],
         );
     }
