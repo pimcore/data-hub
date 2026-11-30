@@ -22,7 +22,9 @@ export const collectAttributeOrder = (nodes: TreeNode[]): string[] =>
 
 // Columns of an attribute in the layout trade places among themselves; operators and unknown attributes keep their index.
 export const sortColumnsByLayout = <T extends SortableColumn>(columns: T[], attributeOrder: string[]): T[] => {
-  const rank = new Map<string, number>(attributeOrder.map((attribute, index): [string, number] => [attribute, index]))
+  // the first occurrence wins: a class field comes before a system column of the same name in the tree
+  const rank = new Map<string, number>()
+  attributeOrder.forEach((attribute, index) => { if (!rank.has(attribute)) rank.set(attribute, index) })
   const rankOf = (column: T): number | undefined =>
     column.isOperator === true ? undefined : rank.get(column.attributes?.attribute ?? '')
 

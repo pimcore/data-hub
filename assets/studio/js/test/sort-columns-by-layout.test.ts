@@ -77,6 +77,16 @@ describe('sort columns by layout', () => {
     expect(attributesOf(sortColumnsByLayout(columns, collectAttributeOrder(containerTree)))).toEqual(['name', 'Concat', 'price', 'removedField'])
   })
 
+  test('a class field that shares its name with a system column keeps the class layout rank', () => {
+    // data-object fields come before the system columns in the tree, so the class field `key` is listed first
+    const tree: TreeNode[] = [
+      { key: 'object-columns', children: [field('key'), field('name')] },
+      { key: 'system-columns', children: [field('id'), field('key')] }
+    ]
+    const columns = [column('name'), column('id'), column('key')]
+    expect(attributesOf(sortColumnsByLayout(columns, collectAttributeOrder(tree)))).toEqual(['key', 'name', 'id'])
+  })
+
   test('returns the columns unchanged when they are already sorted', () => {
     const columns = [column('name'), column('price')]
     expect(sortColumnsByLayout(columns, collectAttributeOrder(containerTree))).toEqual(columns)
