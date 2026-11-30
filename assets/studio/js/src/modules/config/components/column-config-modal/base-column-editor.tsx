@@ -34,6 +34,7 @@ import { useUser } from '@pimcore/studio-ui-bundle/modules/auth'
 import { isNil } from 'lodash'
 import { CollapsedColumnPreview } from './column-preview'
 import { ColumnEditorItemBody, ColumnRowActions } from './column-editor-item'
+import { OptionalClassificationStoreFieldPickerProvider } from './optional-classification-store-field-picker-provider'
 import { useColumnEditorState } from './use-column-editor-state'
 import { usePreviewItemPreselect } from './use-preview-item-preselect'
 import { SimpleColumnPreview, SimpleColumnPreviewsProvider } from './simple-column-previews'
@@ -107,7 +108,6 @@ export const BaseColumnEditor = forwardRef<ColumnEditorHandle, BaseColumnEditorP
       onLanguageChange?.(lang)
     }, [onLanguageChange])
 
-    // Build a stable context value to pass to the provider.
     const languageContextValue = useMemo(() => ({
       currentLanguage,
       setCurrentLanguage: handleLanguageChange,
@@ -116,10 +116,8 @@ export const BaseColumnEditor = forwardRef<ColumnEditorHandle, BaseColumnEditorP
     }), [currentLanguage, handleLanguageChange, hasLocalizedFields])
 
     const {
-      draft,
-      isLoading,
-      isHydrated,
-      isError,
+      draft, isLoading,
+      isHydrated, isError,
       resolvedClassId,
       availableFields, storeKeyLabels,
       columnGroups,
@@ -206,94 +204,96 @@ export const BaseColumnEditor = forwardRef<ColumnEditorHandle, BaseColumnEditorP
 
     return (
       <LanguageSelectionContext.Provider value={ languageContextValue }>
-        <SimpleColumnPreviewsProvider
-          availableFields={ availableFields }
-          classId={ resolvedClassId }
-          columns={ draft }
-        >
-          <ContentLayout
-            renderToolbar={ !showToolbar
-              ? undefined
-              : (
-                <Toolbar
-                  padding={ { x: 'none', y: 'small' } }
-                  theme='secondary'
-                >
-                  <Flex gap='mini'>
-                    <IconTextButton
-                      icon={ { value: 'new' } }
-                      onClick={ () => { setFieldsToAddOpen(isOpen => !isOpen) } }
-                      type='default'
-                    >
-                      { t('data-hub.column-config-modal.add-column') }
-                    </IconTextButton>
-
-                    { onAddAdvancedColumn !== undefined && (
-                    <IconTextButton
-                      icon={ { value: 'new' } }
-                      onClick={ onAddAdvancedColumn }
-                      type='default'
-                    >
-                      { t('data-hub.column-config-modal.add-advanced-column') }
-                    </IconTextButton>
-                    ) }
-                  </Flex>
-
-                  <ColumnEditorActions
-                    isHydrated={ isHydrated }
-                    onApply={ handleApply }
-                    onDiscard={ handleDiscard }
-                  />
-                </Toolbar>
-                ) }
+        <OptionalClassificationStoreFieldPickerProvider defaultClassId={ resolvedClassId }>
+          <SimpleColumnPreviewsProvider
+            availableFields={ availableFields }
+            classId={ resolvedClassId }
+            columns={ draft }
           >
-            <Content
-              padded
-              padding={ { x: 'none', y: 'small' } }
-              style={ { height: 'calc(80vh - 200px)' } }
+            <ContentLayout
+              renderToolbar={ !showToolbar
+                ? undefined
+                : (
+                  <Toolbar
+                    padding={ { x: 'none', y: 'small' } }
+                    theme='secondary'
+                  >
+                    <Flex gap='mini'>
+                      <IconTextButton
+                        icon={ { value: 'new' } }
+                        onClick={ () => { setFieldsToAddOpen(isOpen => !isOpen) } }
+                        type='default'
+                      >
+                        { t('data-hub.column-config-modal.add-column') }
+                      </IconTextButton>
+
+                      { onAddAdvancedColumn !== undefined && (
+                      <IconTextButton
+                        icon={ { value: 'new' } }
+                        onClick={ onAddAdvancedColumn }
+                        type='default'
+                      >
+                        { t('data-hub.column-config-modal.add-advanced-column') }
+                      </IconTextButton>
+                      ) }
+                    </Flex>
+
+                    <ColumnEditorActions
+                      isHydrated={ isHydrated }
+                      onApply={ handleApply }
+                      onDiscard={ handleDiscard }
+                    />
+                  </Toolbar>
+                  ) }
             >
-              { isError && (
-              <Alert
-                message={ t('data-hub.column-config-modal.fields-to-add.error') }
-                type='error'
-              />
-              ) }
-              <div className={ styles.body }>
-                { showToolbar && fieldsToAddOpen && (
-                <FieldsToAddPanel
-                  classId={ resolvedClassId }
-                  groups={ columnGroups }
-                  isError={ isError }
-                  onClose={ () => { setFieldsToAddOpen(false) } }
-                  onColumnSelect={ handleAddColumnOfType }
-                  onKeySelect={ handleAddClassificationStoreKey }
+              <Content
+                padded
+                padding={ { x: 'none', y: 'small' } }
+                style={ { height: 'calc(80vh - 200px)' } }
+              >
+                { isError && (
+                <Alert
+                  message={ t('data-hub.column-config-modal.fields-to-add.error') }
+                  type='error'
                 />
                 ) }
+                <div className={ styles.body }>
+                  { showToolbar && fieldsToAddOpen && (
+                  <FieldsToAddPanel
+                    classId={ resolvedClassId }
+                    groups={ columnGroups }
+                    isError={ isError }
+                    onClose={ () => { setFieldsToAddOpen(false) } }
+                    onColumnSelect={ handleAddColumnOfType }
+                    onKeySelect={ handleAddClassificationStoreKey }
+                  />
+                  ) }
 
-                <div className={ styles.list }>
-                  <Space
-                    direction='vertical'
-                    style={ { width: '100%' } }
-                  >
-                    { stackItems.length === 0 && (
-                    <Empty image={ Empty.PRESENTED_IMAGE_SIMPLE } />
-                    ) }
+                  <div className={ styles.list }>
+                    <Space
+                      direction='vertical'
+                      style={ { width: '100%' } }
+                    >
+                      { stackItems.length === 0 && (
+                      <Empty image={ Empty.PRESENTED_IMAGE_SIMPLE } />
+                      ) }
 
-                    { stackItems.length > 0 && (
-                    <StackList
-                      items={ stackItems }
-                      onItemsChange={ (items) => {
-                        handleReorder(items.map(item => String(item.id)))
-                      } }
-                      sortable={ !readOnly }
-                    />
-                    ) }
-                  </Space>
+                      { stackItems.length > 0 && (
+                      <StackList
+                        items={ stackItems }
+                        onItemsChange={ (items) => {
+                          handleReorder(items.map(item => String(item.id)))
+                        } }
+                        sortable={ !readOnly }
+                      />
+                      ) }
+                    </Space>
+                  </div>
                 </div>
-              </div>
-            </Content>
-          </ContentLayout>
-        </SimpleColumnPreviewsProvider>
+              </Content>
+            </ContentLayout>
+          </SimpleColumnPreviewsProvider>
+        </OptionalClassificationStoreFieldPickerProvider>
       </LanguageSelectionContext.Provider>
     )
   }
