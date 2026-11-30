@@ -67,6 +67,43 @@ class ConfigDocumentTest extends Unit
         $this->assertSame(['object' => []], $state['workspaces']);
     }
 
+    public function testASectionSentEmptyOrAsNullKeepsWhatIsStored(): void
+    {
+        $stored = [
+            'general' => ['name' => 'feed', 'description' => 'Daily feed', 'group' => 'a', 'active' => true],
+            'workspaces' => ['object' => [['cpath' => '/a']]],
+        ];
+
+        $this->assertSame($stored, ConfigDocument::fold($stored, ['general' => [], 'workspaces' => null]));
+        $this->assertSame($stored, ConfigDocument::fold($stored, ['general' => null, 'workspaces' => []]));
+    }
+
+    public function testAnEmptySectionStillEmptiesAStoredListOrStandsInForAMissingSection(): void
+    {
+        $state = ConfigDocument::fold(['general' => ['name' => 'feed'], 'columns' => ['a', 'b']], [
+            'columns' => [],
+            'delivery' => [],
+        ]);
+
+        $this->assertSame([], $state['columns']);
+        $this->assertSame([], $state['delivery']);
+    }
+
+    public function testOnlySectionsSentAsAPlainValueAreScalar(): void
+    {
+        $this->assertSame(
+            ['general', 'schema', 'workspaces'],
+            ConfigDocument::scalarSections([
+                'general' => 'inactive',
+                'schema' => 0,
+                'workspaces' => false,
+                'delivery' => null,
+                'columns' => [],
+                'security' => ['method' => 'none'],
+            ]),
+        );
+    }
+
     public function testWithStoredRestoresWhatTheChangeSetNeverCarried(): void
     {
         $configuration = ConfigDocument::withStored(

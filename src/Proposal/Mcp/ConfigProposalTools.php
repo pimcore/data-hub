@@ -204,6 +204,7 @@ final readonly class ConfigProposalTools
         $state = $proposed === null
             || ConfigDocument::unknownSections($proposed, $policy) !== []
             || ConfigDocument::refusedPaths($proposed, $policy) !== []
+            || ConfigDocument::scalarSections($proposed) !== []
             ? null
             : $this->stateFor($policy, $name, $existing, $proposed);
 
@@ -310,6 +311,11 @@ final readonly class ConfigProposalTools
                 ConfigDocument::refusedPaths($proposed ?? [], $policy),
                 '%s cannot be proposed. ' . $policy->withheldReason() . ' Send the document back '
                 . 'without them.',
+            ),
+            fn (): ?string => self::listed(
+                ConfigDocument::scalarSections($proposed ?? []),
+                '%s must be an object of the keys you change, e.g. {"general": {"description": "..."}}. '
+                . 'Omit a section to leave it as it is.',
             ),
             fn (): ?string => self::listed(
                 $state === null ? [] : $policy->problems($state, $existing === null),

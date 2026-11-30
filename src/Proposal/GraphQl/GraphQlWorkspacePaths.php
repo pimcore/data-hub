@@ -18,19 +18,26 @@ use function array_is_list;
 use function implode;
 use function in_array;
 use function is_array;
+use function is_bool;
+use function is_int;
 use function is_string;
 use Pimcore\Model\Element\Service as ElementService;
 use function sprintf;
+use function strtolower;
 
 /**
  * The save keeps a workspace only when its path resolves to an element and reads its path
- * without a guard, so a reviewed workspace on a missing path would vanish on approval.
+ * without a guard, so a reviewed workspace on a missing path would vanish on approval. It hands
+ * the flags to typed setters after the stored workspaces are deleted, so a flag of another type
+ * fails the save half-way or is read as a different permission than the one reviewed.
  *
  * @internal
  */
 final readonly class GraphQlWorkspacePaths
 {
     private const array WORKSPACE_TYPES = ['document', 'asset', 'object'];
+
+    private const array FLAGS = ['read', 'create', 'update', 'delete'];
 
     /**
      * @param array<string, mixed> $document
@@ -91,6 +98,18 @@ final readonly class GraphQlWorkspacePaths
             );
         }
 
+        $mistyped = $this->mistypedKeys($entry);
+        if ($mistyped !== []) {
+            return sprintf(
+                'workspaces.%s %s: %s. Send the flags as booleans, e.g. {"cpath": "%s", "read": true, '
+                . '"create": false, "update": false, "delete": false}.',
+                $type,
+                $path,
+                implode('; ', $mistyped),
+                $path,
+            );
+        }
+
         if (ElementService::getElementByPath($type, $path) === null) {
             return sprintf(
                 'workspaces.%s %s: no %s exists at this path, and a workspace on a missing '
@@ -102,5 +121,27 @@ final readonly class GraphQlWorkspacePaths
         }
 
         return null;
+    }
+
+    /**
+     * Keys are matched in any case: the save calls set<Key>() and PHP method names ignore case.
+     *
+     * @param array<array-key, mixed> $entry
+     *
+     * @return list<string>
+     */
+    private function mistypedKeys(array $entry): array
+    {
+        $mistyped = [];
+        foreach ($entry as $key => $value) {
+            $flag = strtolower((string) $key);
+            if (in_array($flag, self::FLAGS, true) && !is_bool($value)) {
+                $mistyped[] = sprintf('%s must be true or false', $key);
+            } elseif ($flag === 'cid' && !is_int($value)) {
+                $mistyped[] = sprintf('%s must be the element id as an integer, or be left out', $key);
+            }
+        }
+
+        return $mistyped;
     }
 }

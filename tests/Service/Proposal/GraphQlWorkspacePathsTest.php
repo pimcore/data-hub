@@ -46,6 +46,23 @@ class GraphQlWorkspacePathsTest extends Unit
         );
     }
 
+    public function testFlagsThatAreNoBooleansAndACidThatIsNoIntegerAreRefused(): void
+    {
+        $this->assertSame(
+            [
+                'workspaces.object /: read must be true or false; create must be true or false; update must be '
+                . 'true or false; cid must be the element id as an integer, or be left out. Send the flags as '
+                . 'booleans, e.g. {"cpath": "/", "read": true, "create": false, "update": false, "delete": false}.',
+                'workspaces.document /: Delete must be true or false. Send the flags as booleans, e.g. '
+                . '{"cpath": "/", "read": true, "create": false, "update": false, "delete": false}.',
+            ],
+            (new GraphQlWorkspacePaths())->unresolved(['workspaces' => [
+                'object' => [['cpath' => '/', 'read' => null, 'create' => [], 'update' => 'false', 'cid' => '1']],
+                'document' => [['cpath' => '/', 'read' => true, 'Delete' => 0]],
+            ]]),
+        );
+    }
+
     public function testNoWorkspacesOrEmptyListsAreFine(): void
     {
         $paths = new GraphQlWorkspacePaths();
