@@ -55,7 +55,9 @@ class RelationMetadataKeysTest extends Unit
 
         $this->assertSame(
             ['altName' => 'OnSale'],
-            $this->namesToValues((new ObjectMetadata())->resolveMetadata($this->value($metadata), ['keys' => ['altName']]))
+            $this->namesToValues(
+                (new ObjectMetadata())->resolveMetadata($this->value($metadata), ['keys' => ['altName']])
+            )
         );
     }
 

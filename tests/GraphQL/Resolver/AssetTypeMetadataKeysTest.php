@@ -28,6 +28,8 @@ use Pimcore\Tests\Support\Util\TestHelper;
  */
 class AssetTypeMetadataKeysTest extends Unit
 {
+    private const LICENSE = 'Pexels License';
+
     private AssetTypeResolver $resolver;
 
     private Asset\Image $image;
@@ -48,7 +50,7 @@ class AssetTypeMetadataKeysTest extends Unit
 
         $this->image = TestHelper::createImageAsset('datahub-metadata-keys-');
         $this->image->addMetadata('author', 'input', 'Mike', '');
-        $this->image->addMetadata('license', 'input', 'Pexels License', '');
+        $this->image->addMetadata('license', 'input', self::LICENSE, '');
         $this->image->addMetadata('title', 'input', 'Title', '');
         $this->image->addMetadata('title', 'input', 'Titel', 'de');
         $this->image->save();
@@ -68,7 +70,7 @@ class AssetTypeMetadataKeysTest extends Unit
     public function testWithoutKeysAllMetadataIsReturned(): void
     {
         $this->assertSame(
-            ['author' => 'Mike', 'license' => 'Pexels License', 'title' => 'Titel'],
+            ['author' => 'Mike', 'license' => self::LICENSE, 'title' => 'Titel'],
             $this->namesToData($this->resolve(['language' => 'de']))
         );
     }
@@ -76,7 +78,7 @@ class AssetTypeMetadataKeysTest extends Unit
     public function testKeysLimitTheMetadataToTheGivenNames(): void
     {
         $this->assertSame(
-            ['license' => 'Pexels License', 'title' => 'Titel'],
+            ['license' => self::LICENSE, 'title' => 'Titel'],
             $this->namesToData($this->resolve(['language' => 'de', 'keys' => ['title', 'license']]))
         );
     }
