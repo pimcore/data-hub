@@ -15,11 +15,14 @@ declare(strict_types=1);
 namespace Pimcore\Bundle\DataHubBundle\Tests\GraphQL\Resolver;
 
 use Codeception\Test\Unit;
+use Pimcore;
 use Pimcore\Bundle\DataHubBundle\Configuration;
+use Pimcore\Bundle\DataHubBundle\Event\GraphQL\AssetMetadataEvents;
 use Pimcore\Bundle\DataHubBundle\GraphQL\ElementDescriptor;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Resolver\AssetType as AssetTypeResolver;
 use Pimcore\Bundle\DataHubBundle\PimcoreDataHubBundle;
 use Pimcore\Cache\RuntimeCache;
+use Pimcore\Event\Model\AssetEvent;
 use Pimcore\Model\Asset;
 use Pimcore\Tests\Support\Util\TestHelper;
 
@@ -91,9 +94,49 @@ class AssetTypeMetadataKeysTest extends Unit
         $this->assertEqualsCanonicalizing(['', 'de'], array_column($result, 'language'));
     }
 
-    public function testKeysThatMatchNothingReturnNull(): void
+    public function testKeysThatMatchNothingReturnAnEmptyList(): void
     {
-        $this->assertNull($this->resolve(['language' => 'de', 'keys' => ['unknown']]));
+        $this->assertSame([], $this->resolve(['language' => 'de', 'keys' => ['unknown']]));
+        $this->assertSame([], $this->resolve(['language' => 'de', 'keys' => []]));
+        $this->assertSame([], $this->resolve(['ignore_language' => true, 'keys' => []]));
+    }
+
+    public function testAnAssetWithoutMetadataReturnsNullWithoutKeysAndAnEmptyListWithKeys(): void
+    {
+        $asset = TestHelper::createImageAsset('datahub-metadata-keys-empty-');
+
+        try {
+            $this->assertNull($this->resolver->resolveMetadata(new ElementDescriptor($asset), []));
+            $this->assertSame([], $this->resolver->resolveMetadata(new ElementDescriptor($asset), ['keys' => ['author']]));
+        } finally {
+            $asset->delete();
+        }
+    }
+
+    public function testKeysFilterTheMetadataAfterThePreResolveEvent(): void
+    {
+        $eventDispatcher = Pimcore::getContainer()->get('event_dispatcher');
+        $listener = static function (AssetEvent $event): void {
+            $metadata = $event->getArgument('metadata');
+            $metadata[] = ['name' => 'computed', 'language' => '', 'type' => 'input', 'data' => 'from listener'];
+            foreach ($metadata as &$item) {
+                if ($item['name'] === 'author') {
+                    $item['name'] = 'creator';
+                }
+            }
+            unset($item);
+            $event->setArgument('metadata', $metadata);
+        };
+        $eventDispatcher->addListener(AssetMetadataEvents::PRE_RESOLVE, $listener);
+
+        try {
+            $this->assertSame(
+                ['computed' => 'from listener', 'creator' => 'Mike'],
+                $this->namesToData($this->resolve(['language' => 'de', 'keys' => ['computed', 'creator', 'author']]))
+            );
+        } finally {
+            $eventDispatcher->removeListener(AssetMetadataEvents::PRE_RESOLVE, $listener);
+        }
     }
 
     /**

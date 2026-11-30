@@ -67,7 +67,7 @@ final class AssetType
         $asset = $this->getAssetFromValue($value, $context);
         $metadata = $asset?->getMetadata(raw: true);
         if (!$metadata) {
-            return null;
+            return isset($args['keys']) ? [] : null;
         }
 
         //Relational data would return as a comma separated list. each element type and id by `_`, eg. "object_154,asset_489"
@@ -121,7 +121,8 @@ final class AssetType
             return $result;
         }
 
-        return null;
+        // like properties(keys: ...), a filter that matches nothing yields an empty list
+        return isset($args['keys']) ? [] : null;
     }
 
     /**
