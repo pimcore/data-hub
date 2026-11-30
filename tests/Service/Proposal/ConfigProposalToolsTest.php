@@ -19,6 +19,7 @@ use function array_map;
 use Codeception\Test\Unit;
 use function in_array;
 use function json_decode;
+use function mb_strlen;
 use Mcp\Schema\Content\TextContent;
 use Mcp\Schema\Result\CallToolResult;
 use Pimcore\Bundle\DataHubBundle\Configuration;
@@ -39,6 +40,7 @@ use Pimcore\Bundle\StudioBackendBundle\Mcp\Tool\McpToolErrorHandlerInterface;
 use Pimcore\Bundle\StudioBackendBundle\Security\Service\SecurityServiceInterface;
 use Pimcore\Model\User;
 use RuntimeException;
+use function str_repeat;
 use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
@@ -370,6 +372,79 @@ class ConfigProposalToolsTest extends Unit
 
         $this->assertStringStartsWith($refusal, $this->payload($result, true)['error']);
         $this->assertSame([], $this->recorded);
+    }
+
+    /**
+     * @return iterable<string, array{string, list<string>}>
+     */
+    public static function unreadableStrings(): iterable
+    {
+        yield 'malformed JSON' => [
+            '{"general": {"description": "d\\q"}',
+            ['JSON: Syntax error', 'YAML: '],
+        ];
+        yield 'broken YAML' => ["general: [\n", ['YAML: Malformed inline YAML string at line 2']];
+        yield 'a scalar' => ['just text', ['It parsed to a scalar (string), not to an object.']];
+    }
+
+    /**
+     * @param list<string> $reasons
+     *
+     * @dataProvider unreadableStrings
+     */
+    public function testAnUnreadableStringIsRefusedWithTheParsersReason(string $document, array $reasons): void
+    {
+        $this->stored->put($this->configuration('orders', ['general' => ['active' => true]]));
+
+        $result = $this->tools($this->user([PermissionConstants::PLUGIN_DATA_HUB_CONFIG]))
+            ->propose(new RecordingConfigPolicy(), self::TOOL, 'orders', $document, null);
+
+        $error = $this->payload($result, true)['error'];
+        foreach ($reasons as $reason) {
+            $this->assertStringContainsString($reason, $error);
+        }
+        $this->assertSame([], $this->recorded);
+    }
+
+    public function testTheReasonQuotesALongDocumentOnlyInPart(): void
+    {
+        $document = '{"general": {"description": "' . str_repeat('x', 5000) . '"';
+
+        $result = $this->tools($this->admin())
+            ->propose(new RecordingConfigPolicy(), self::TOOL, 'orders', $document, null);
+
+        $this->assertLessThan(600, mb_strlen($this->payload($result, true)['error']));
+    }
+
+    public function testAJsonStringAndAnArrayAreBothRecorded(): void
+    {
+        $this->stored->put($this->configuration('orders', ['general' => ['active' => true]]));
+        $tools = $this->tools($this->admin());
+
+        $fromString = $tools->propose(
+            new RecordingConfigPolicy(),
+            self::TOOL,
+            'orders',
+            '{"general": {"description": "from a string"}}',
+            null,
+        );
+        $fromArray = $tools->propose(
+            new RecordingConfigPolicy(),
+            self::TOOL,
+            'orders',
+            ['general' => ['description' => 'from an array']],
+            null,
+        );
+
+        $this->assertFalse($fromString->isError);
+        $this->assertFalse($fromArray->isError);
+        $this->assertSame(
+            ['from a string', 'from an array'],
+            array_map(
+                static fn (array $call): string => $call[2]['subjectState']['general']['description'],
+                $this->recorded,
+            ),
+        );
     }
 
     public function testTheAdaptersOwnProblemsAreAllReported(): void
