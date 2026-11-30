@@ -430,7 +430,7 @@ final readonly class ConfigProposalTools
     /**
      * Why decode() found no object in the string, so an agent can repair it instead of retrying blindly.
      */
-    private function whyUndecodable(string $configuration): string
+    private function whyUndecodable(string $configuration): ?string
     {
         $reasons = [];
         $trimmed = trim($configuration);
@@ -451,7 +451,7 @@ final readonly class ConfigProposalTools
             $reasons[] = 'YAML: ' . self::shortened($e->getMessage());
         }
 
-        return implode('; ', $reasons) . '.';
+        return $reasons === [] ? null : implode('; ', $reasons) . '.';
     }
 
     private static function shortened(string $message): string
