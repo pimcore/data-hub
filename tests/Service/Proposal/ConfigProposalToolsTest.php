@@ -385,6 +385,7 @@ class ConfigProposalToolsTest extends Unit
         ];
         yield 'broken YAML' => ["general: [\n", ['YAML: Malformed inline YAML string at line 2']];
         yield 'a scalar' => ['just text', ['It parsed to a scalar (string), not to an object.']];
+        yield 'an empty document' => ['~', ['It parsed to an empty document, not to an object.']];
     }
 
     /**

@@ -445,7 +445,9 @@ final readonly class ConfigProposalTools
         try {
             $parsed = Yaml::parse($configuration);
             if (!is_array($parsed)) {
-                $reasons[] = sprintf('It parsed to a scalar (%s), not to an object', get_debug_type($parsed));
+                $reasons[] = $parsed === null
+                    ? 'It parsed to an empty document, not to an object'
+                    : sprintf('It parsed to a scalar (%s), not to an object', get_debug_type($parsed));
             }
         } catch (ParseException $e) {
             $reasons[] = 'YAML: ' . self::shortened($e->getMessage());
