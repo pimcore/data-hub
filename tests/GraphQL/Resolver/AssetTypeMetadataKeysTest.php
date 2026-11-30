@@ -107,7 +107,10 @@ class AssetTypeMetadataKeysTest extends Unit
 
         try {
             $this->assertNull($this->resolver->resolveMetadata(new ElementDescriptor($asset), []));
-            $this->assertSame([], $this->resolver->resolveMetadata(new ElementDescriptor($asset), ['keys' => ['author']]));
+            $this->assertSame(
+                [],
+                $this->resolver->resolveMetadata(new ElementDescriptor($asset), ['keys' => ['author']])
+            );
         } finally {
             $asset->delete();
         }
