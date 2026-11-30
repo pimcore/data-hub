@@ -14,6 +14,8 @@ declare(strict_types=1);
 
 namespace Pimcore\Bundle\DataHubBundle\Proposal;
 
+use function array_filter;
+use const ARRAY_FILTER_USE_BOTH;
 use function array_is_list;
 use function array_key_exists;
 use function array_keys;
@@ -173,6 +175,10 @@ final class ConfigDocument
      * The stored document with the proposal laid over it, section by section and then key by
      * key. A list replaces wholesale — half a list is not a thing a reviewer can read.
      *
+     * A section sent as null or as an empty map names no key, so it changes nothing. A decoded
+     * document cannot tell an empty map from an empty list, so the stored section decides: only
+     * a stored list is emptied by it.
+     *
      * Under a path the policy merges per entity it goes one level deeper: an entity sent
      * replaces whole, one omitted is kept, one sent as null is removed. An empty map there
      * replaces whole, so it clears them all.
@@ -190,7 +196,7 @@ final class ConfigDocument
         $state = $stored;
         $perEntity = $policy instanceof PerEntityMergeInterface ? $policy->perEntityPaths() : [];
 
-        foreach ($proposed as $section => $value) {
+        foreach (self::withoutEmptySections($proposed, $state) as $section => $value) {
             $section = (string) $section;
             if (!is_array($value) || array_is_list($value)) {
                 $state[$section] = $value;
@@ -212,6 +218,47 @@ final class ConfigDocument
         }
 
         return $state;
+    }
+
+    /**
+     * Sections sent as a plain value: every section is an object of keys, so folding one in
+     * would replace it with something no save can write.
+     *
+     * @param array<string, mixed> $proposed
+     *
+     * @return list<string>
+     */
+    public static function scalarSections(array $proposed): array
+    {
+        $scalar = [];
+        foreach ($proposed as $section => $value) {
+            if ($value !== null && !is_array($value)) {
+                $scalar[] = (string) $section;
+            }
+        }
+
+        return $scalar;
+    }
+
+    /**
+     * @param array<string, mixed> $proposed
+     * @param array<string, mixed> $stored
+     *
+     * @return array<string, mixed>
+     */
+    private static function withoutEmptySections(array $proposed, array $stored): array
+    {
+        return array_filter(
+            $proposed,
+            static fn (mixed $value, string|int $section): bool => $value !== null
+                && ($value !== [] || !self::isMap($stored[(string) $section] ?? null)),
+            ARRAY_FILTER_USE_BOTH,
+        );
+    }
+
+    private static function isMap(mixed $value): bool
+    {
+        return is_array($value) && $value !== [] && !array_is_list($value);
     }
 
     /**

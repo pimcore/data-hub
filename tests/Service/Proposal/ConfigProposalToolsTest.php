@@ -50,6 +50,8 @@ class ConfigProposalToolsTest extends Unit
 {
     private const string TOOL = 'webhook_config_propose';
 
+    private const string ORDER_HOOKS = 'Order hooks';
+
     private const string TOO_LONG = 'name is too long';
 
     private const string UNCHANGED = 'This leaves the webhook configuration "orders" exactly as it is';
@@ -107,7 +109,7 @@ class ConfigProposalToolsTest extends Unit
     public function testTheListShowsOnlyThisAdaptersConfigurationsTheUserMayRead(): void
     {
         $this->stored->put($this->configuration('orders', [
-            'general' => ['group' => 'shop', 'description' => 'Order hooks', 'active' => 1],
+            'general' => ['group' => 'shop', 'description' => self::ORDER_HOOKS, 'active' => 1],
             'eventsSchema' => ['events' => ['pimcore.dataobject.postUpdate']],
         ]));
         $this->stored->put($this->configuration('hidden', ['general' => []], allowed: []));
@@ -119,7 +121,7 @@ class ConfigProposalToolsTest extends Unit
         $this->assertSame(['configurations' => [[
             'name' => 'orders',
             'group' => 'shop',
-            'description' => 'Order hooks',
+            'description' => self::ORDER_HOOKS,
             'active' => true,
             'events' => ['pimcore.dataobject.postUpdate'],
         ]]], $this->payload($result));
@@ -481,6 +483,75 @@ class ConfigProposalToolsTest extends Unit
 
         $this->assertStringStartsWith(
             self::UNCHANGED,
+            $this->payload($result, true)['error'],
+        );
+        $this->assertSame([], $this->recorded);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>|string}>
+     */
+    public static function emptySections(): iterable
+    {
+        yield 'an empty object' => ['{"general": {}, "eventsSchema": {"events": ["b"]}}'];
+        yield 'null' => ['{"general": null, "eventsSchema": {"events": ["b"]}}'];
+        yield 'an empty array' => [['general' => [], 'eventsSchema' => ['events' => ['b']]]];
+    }
+
+    /**
+     * @param array<string, mixed>|string $document
+     *
+     * @dataProvider emptySections
+     */
+    public function testASectionSentEmptyKeepsItsStoredKeys(array|string $document): void
+    {
+        $this->stored->put($this->configuration('orders', [
+            'general' => ['active' => true, 'description' => self::ORDER_HOOKS, 'group' => 'shop'],
+            'eventsSchema' => ['events' => ['a']],
+        ]));
+
+        $result = $this->tools($this->admin())
+            ->propose(new RecordingConfigPolicy(), self::TOOL, 'orders', $document, null);
+
+        $this->assertFalse($result->isError);
+        $this->assertSame(
+            [
+                'active' => true,
+                'description' => self::ORDER_HOOKS,
+                'group' => 'shop',
+                'name' => 'orders',
+                'type' => 'webhooks',
+            ],
+            $this->recorded[0][2]['subjectState']['general'],
+        );
+    }
+
+    public function testAProposalOfOnlyAnEmptySectionChangesNothing(): void
+    {
+        $this->stored->put($this->configuration('orders', ['general' => ['active' => true, 'description' => 'd']]));
+
+        $result = $this->tools($this->admin())
+            ->propose(new RecordingConfigPolicy(), self::TOOL, 'orders', '{"general": {}}', null);
+
+        $this->assertStringStartsWith(self::UNCHANGED, $this->payload($result, true)['error']);
+        $this->assertSame([], $this->recorded);
+    }
+
+    public function testASectionSentAsAPlainValueIsRefusedByName(): void
+    {
+        $this->stored->put($this->configuration('orders', ['general' => ['active' => true]]));
+
+        $result = $this->tools($this->admin())->propose(
+            new RecordingConfigPolicy(),
+            self::TOOL,
+            'orders',
+            ['general' => 'inactive', 'eventsSchema' => ['events' => ['b']], 'workspaces' => false],
+            null,
+        );
+
+        $this->assertSame(
+            'general, workspaces must be an object of the keys you change, e.g. {"general": {"description": '
+            . '"..."}}. Omit a section to leave it as it is.',
             $this->payload($result, true)['error'],
         );
         $this->assertSame([], $this->recorded);
