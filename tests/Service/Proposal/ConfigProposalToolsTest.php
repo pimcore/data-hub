@@ -19,6 +19,7 @@ use function array_map;
 use Codeception\Test\Unit;
 use function in_array;
 use function json_decode;
+use function mb_strlen;
 use Mcp\Schema\Content\TextContent;
 use Mcp\Schema\Result\CallToolResult;
 use Pimcore\Bundle\DataHubBundle\Configuration;
@@ -30,6 +31,7 @@ use Pimcore\Bundle\DataHubBundle\Utils\Constants\PermissionConstants;
 use Pimcore\Bundle\PimcoreAgentBundle\Proposal\ProposalResolverInterface;
 use Pimcore\Bundle\PimcoreAgentBundle\Proposal\ProposalResolverRegistry;
 use Pimcore\Bundle\PimcoreAgentBundle\Proposal\ProposalWidgetEmitter;
+use Pimcore\Bundle\PimcoreAgentBundle\Repository\AgentSessionRepository;
 use Pimcore\Bundle\PimcoreAgentBundle\Security\BoundSessionReferenceResolver;
 use Pimcore\Bundle\PimcoreAgentBundle\Service\AgentSessionServiceInterface;
 use Pimcore\Bundle\PimcoreAgentBundle\Service\TaskContextResolverInterface;
@@ -38,6 +40,7 @@ use Pimcore\Bundle\StudioBackendBundle\Mcp\Tool\McpToolErrorHandlerInterface;
 use Pimcore\Bundle\StudioBackendBundle\Security\Service\SecurityServiceInterface;
 use Pimcore\Model\User;
 use RuntimeException;
+use function str_repeat;
 use Symfony\Component\HttpFoundation\RequestStack;
 
 /**
@@ -46,6 +49,8 @@ use Symfony\Component\HttpFoundation\RequestStack;
 class ConfigProposalToolsTest extends Unit
 {
     private const string TOOL = 'webhook_config_propose';
+
+    private const string ORDER_HOOKS = 'Order hooks';
 
     private const string TOO_LONG = 'name is too long';
 
@@ -104,7 +109,7 @@ class ConfigProposalToolsTest extends Unit
     public function testTheListShowsOnlyThisAdaptersConfigurationsTheUserMayRead(): void
     {
         $this->stored->put($this->configuration('orders', [
-            'general' => ['group' => 'shop', 'description' => 'Order hooks', 'active' => 1],
+            'general' => ['group' => 'shop', 'description' => self::ORDER_HOOKS, 'active' => 1],
             'eventsSchema' => ['events' => ['pimcore.dataobject.postUpdate']],
         ]));
         $this->stored->put($this->configuration('hidden', ['general' => []], allowed: []));
@@ -116,7 +121,7 @@ class ConfigProposalToolsTest extends Unit
         $this->assertSame(['configurations' => [[
             'name' => 'orders',
             'group' => 'shop',
-            'description' => 'Order hooks',
+            'description' => self::ORDER_HOOKS,
             'active' => true,
             'events' => ['pimcore.dataobject.postUpdate'],
         ]]], $this->payload($result));
@@ -371,6 +376,80 @@ class ConfigProposalToolsTest extends Unit
         $this->assertSame([], $this->recorded);
     }
 
+    /**
+     * @return iterable<string, array{string, list<string>}>
+     */
+    public static function unreadableStrings(): iterable
+    {
+        yield 'malformed JSON' => [
+            '{"general": {"description": "d\\q"}',
+            ['JSON: Syntax error', 'YAML: '],
+        ];
+        yield 'broken YAML' => ["general: [\n", ['YAML: Malformed inline YAML string at line 2']];
+        yield 'a scalar' => ['just text', ['It parsed to a scalar (string), not to an object.']];
+        yield 'an empty document' => ['~', ['It parsed to an empty document, not to an object.']];
+    }
+
+    /**
+     * @param list<string> $reasons
+     *
+     * @dataProvider unreadableStrings
+     */
+    public function testAnUnreadableStringIsRefusedWithTheParsersReason(string $document, array $reasons): void
+    {
+        $this->stored->put($this->configuration('orders', ['general' => ['active' => true]]));
+
+        $result = $this->tools($this->user([PermissionConstants::PLUGIN_DATA_HUB_CONFIG]))
+            ->propose(new RecordingConfigPolicy(), self::TOOL, 'orders', $document, null);
+
+        $error = $this->payload($result, true)['error'];
+        foreach ($reasons as $reason) {
+            $this->assertStringContainsString($reason, $error);
+        }
+        $this->assertSame([], $this->recorded);
+    }
+
+    public function testTheReasonQuotesALongDocumentOnlyInPart(): void
+    {
+        $document = '{"general": {"description": "' . str_repeat('x', 5000) . '"';
+
+        $result = $this->tools($this->admin())
+            ->propose(new RecordingConfigPolicy(), self::TOOL, 'orders', $document, null);
+
+        $this->assertLessThan(600, mb_strlen($this->payload($result, true)['error']));
+    }
+
+    public function testAJsonStringAndAnArrayAreBothRecorded(): void
+    {
+        $this->stored->put($this->configuration('orders', ['general' => ['active' => true]]));
+        $tools = $this->tools($this->admin());
+
+        $fromString = $tools->propose(
+            new RecordingConfigPolicy(),
+            self::TOOL,
+            'orders',
+            '{"general": {"description": "from a string"}}',
+            null,
+        );
+        $fromArray = $tools->propose(
+            new RecordingConfigPolicy(),
+            self::TOOL,
+            'orders',
+            ['general' => ['description' => 'from an array']],
+            null,
+        );
+
+        $this->assertFalse($fromString->isError);
+        $this->assertFalse($fromArray->isError);
+        $this->assertSame(
+            ['from a string', 'from an array'],
+            array_map(
+                static fn (array $call): string => $call[2]['subjectState']['general']['description'],
+                $this->recorded,
+            ),
+        );
+    }
+
     public function testTheAdaptersOwnProblemsAreAllReported(): void
     {
         $this->stored->put($this->configuration('orders', ['general' => ['active' => true]]));
@@ -404,6 +483,75 @@ class ConfigProposalToolsTest extends Unit
 
         $this->assertStringStartsWith(
             self::UNCHANGED,
+            $this->payload($result, true)['error'],
+        );
+        $this->assertSame([], $this->recorded);
+    }
+
+    /**
+     * @return iterable<string, array{array<string, mixed>|string}>
+     */
+    public static function emptySections(): iterable
+    {
+        yield 'an empty object' => ['{"general": {}, "eventsSchema": {"events": ["b"]}}'];
+        yield 'null' => ['{"general": null, "eventsSchema": {"events": ["b"]}}'];
+        yield 'an empty array' => [['general' => [], 'eventsSchema' => ['events' => ['b']]]];
+    }
+
+    /**
+     * @param array<string, mixed>|string $document
+     *
+     * @dataProvider emptySections
+     */
+    public function testASectionSentEmptyKeepsItsStoredKeys(array|string $document): void
+    {
+        $this->stored->put($this->configuration('orders', [
+            'general' => ['active' => true, 'description' => self::ORDER_HOOKS, 'group' => 'shop'],
+            'eventsSchema' => ['events' => ['a']],
+        ]));
+
+        $result = $this->tools($this->admin())
+            ->propose(new RecordingConfigPolicy(), self::TOOL, 'orders', $document, null);
+
+        $this->assertFalse($result->isError);
+        $this->assertSame(
+            [
+                'active' => true,
+                'description' => self::ORDER_HOOKS,
+                'group' => 'shop',
+                'name' => 'orders',
+                'type' => 'webhooks',
+            ],
+            $this->recorded[0][2]['subjectState']['general'],
+        );
+    }
+
+    public function testAProposalOfOnlyAnEmptySectionChangesNothing(): void
+    {
+        $this->stored->put($this->configuration('orders', ['general' => ['active' => true, 'description' => 'd']]));
+
+        $result = $this->tools($this->admin())
+            ->propose(new RecordingConfigPolicy(), self::TOOL, 'orders', '{"general": {}}', null);
+
+        $this->assertStringStartsWith(self::UNCHANGED, $this->payload($result, true)['error']);
+        $this->assertSame([], $this->recorded);
+    }
+
+    public function testASectionSentAsAPlainValueIsRefusedByName(): void
+    {
+        $this->stored->put($this->configuration('orders', ['general' => ['active' => true]]));
+
+        $result = $this->tools($this->admin())->propose(
+            new RecordingConfigPolicy(),
+            self::TOOL,
+            'orders',
+            ['general' => 'inactive', 'eventsSchema' => ['events' => ['b']], 'workspaces' => false],
+            null,
+        );
+
+        $this->assertSame(
+            'general, workspaces must be an object of the keys you change, e.g. {"general": {"description": '
+            . '"..."}}. Omit a section to leave it as it is.',
             $this->payload($result, true)['error'],
         );
         $this->assertSame([], $this->recorded);
@@ -504,6 +652,25 @@ class ConfigProposalToolsTest extends Unit
         $this->assertSame([], $this->recorded);
     }
 
+    public function testInAConfiguredMcpServerTheProposalGoesToTheServersSession(): void
+    {
+        $this->stored->put($this->configuration('orders', ['general' => ['active' => true]]));
+        $user = $this->user([PermissionConstants::PLUGIN_DATA_HUB_CONFIG]);
+        $security = $this->createStub(SecurityServiceInterface::class);
+        $security->method('getCurrentUser')->willReturn($user);
+
+        $mcpSessions = $this->createStub(AgentSessionRepository::class);
+        $mcpSessions->method('createMcpSessionIfMissing')->willReturn(true);
+        $resolver = McpRequests::serverResolver('erp-sync', $security, $mcpSessions);
+
+        $result = $this->tools($user, $security, sessionResolver: $resolver)
+            ->propose(new RecordingConfigPolicy(), self::TOOL, 'orders', ['general' => ['active' => false]], null);
+
+        $this->payload($result);
+        $this->assertCount(1, $this->recorded);
+        $this->assertSame(McpRequests::serverSessionId((int) $user->getId(), 'erp-sync'), $this->recorded[0][0]);
+    }
+
     /**
      * A Studio-managed MCP server's client has no agent chat session: reading must not touch it.
      */
@@ -597,6 +764,7 @@ class ConfigProposalToolsTest extends Unit
         ?StoredConfigurationsInterface $stored = null,
         ?AgentSessionServiceInterface $sessions = null,
         ?RequestStack $requests = null,
+        ?BoundSessionReferenceResolver $sessionResolver = null,
     ): ConfigProposalTools {
         if ($security === null) {
             $security = $this->createStub(SecurityServiceInterface::class);
@@ -627,7 +795,7 @@ class ConfigProposalToolsTest extends Unit
                 new ProposalResolverRegistry([$resolver]),
                 $this->createStub(TaskContextResolverInterface::class),
             ),
-            new BoundSessionReferenceResolver($requests),
+            $sessionResolver ?? new BoundSessionReferenceResolver($requests),
             $security,
             $errors ?? $this->createStub(McpToolErrorHandlerInterface::class),
             $stored ?? $this->stored,

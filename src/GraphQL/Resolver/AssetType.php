@@ -67,7 +67,7 @@ final class AssetType
         $asset = $this->getAssetFromValue($value, $context);
         $metadata = $asset?->getMetadata(raw: true);
         if (!$metadata) {
-            return null;
+            return $this->emptyMetadataResult($args);
         }
 
         //Relational data would return as a comma separated list. each element type and id by `_`, eg. "object_154,asset_489"
@@ -79,6 +79,9 @@ final class AssetType
         $eventDispatcher = \Pimcore::getContainer()->get('event_dispatcher');
         $eventDispatcher->dispatch($event, AssetMetadataEvents::PRE_RESOLVE);
         $metadata = $event->getArgument('metadata');
+
+        // filtered after the event, so names a listener adds or changes are filtered too
+        $metadata = $this->filterMetadataByKeys($metadata, $args);
 
         if (isset($args['ignore_language']) && $args['ignore_language']) {
             return $metadata;
@@ -113,7 +116,30 @@ final class AssetType
             return $result;
         }
 
-        return null;
+        return $this->emptyMetadataResult($args);
+    }
+
+    /**
+     * Keeps only the metadata items whose name is in the `keys` argument, if it is given.
+     */
+    private function filterMetadataByKeys(array $metadata, array $args): array
+    {
+        if (!isset($args['keys'])) {
+            return $metadata;
+        }
+
+        return array_values(array_filter(
+            $metadata,
+            static fn (array $item): bool => in_array($item['name'] ?? null, $args['keys'], true)
+        ));
+    }
+
+    /**
+     * Like properties(keys: ...), a `keys` filter that matches nothing yields an empty list; without it, null.
+     */
+    private function emptyMetadataResult(array $args): ?array
+    {
+        return isset($args['keys']) ? [] : null;
     }
 
     /**

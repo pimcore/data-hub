@@ -15,11 +15,18 @@ declare(strict_types=1);
 namespace Pimcore\Bundle\DataHubBundle\Proposal\Mcp;
 
 use function bin2hex;
+use function get_debug_type;
 use function implode;
+use function in_array;
 use function is_array;
 use function json_decode;
 use function json_encode;
+use const JSON_ERROR_NONE;
 use const JSON_INVALID_UTF8_SUBSTITUTE;
+use function json_last_error;
+use function json_last_error_msg;
+use function mb_strlen;
+use function mb_substr;
 use Mcp\Schema\Content\TextContent;
 use Mcp\Schema\Result\CallToolResult;
 use Pimcore\Bundle\DataHubBundle\Configuration;
@@ -37,9 +44,12 @@ use Pimcore\Bundle\StudioBackendBundle\Mcp\Tool\McpToolErrorHandlerInterface;
 use Pimcore\Bundle\StudioBackendBundle\Security\Service\SecurityServiceInterface;
 use Pimcore\Model\User;
 use function random_bytes;
+use function rtrim;
 use function sprintf;
+use Symfony\Component\Yaml\Exception\ParseException;
 use Symfony\Component\Yaml\Yaml;
 use Throwable;
+use function trim;
 
 /**
  * What an adapter's list, get and propose tools do, so each adapter only declares its tools'
@@ -59,6 +69,11 @@ final readonly class ConfigProposalTools
     private const string CODE_NOT_FOUND = 'not_found';
 
     private const string CODE_PERMISSION_DENIED = 'permission_denied';
+
+    private const string NOT_AN_OBJECT = 'The configuration must be an object, or a JSON or YAML object string.';
+
+    // parser messages quote the input near the error; a long document must not flood the refusal
+    private const int MAX_REASON_LENGTH = 200;
 
     public function __construct(
         private AgentSessionServiceInterface $sessionService,
@@ -181,17 +196,20 @@ final readonly class ConfigProposalTools
         array|string $configuration,
         ?string $summary,
     ): CallToolResult {
-        $sessionId = $this->boundSessionReferenceResolver->resolve();
+        // the chat's session, or in a configured MCP server the acting user's session on that server
+        $sessionId = $this->boundSessionReferenceResolver->resolveProposalContext();
         $existing = $this->load($policy, $name);
         $proposed = $this->decode($configuration);
         // folded only once the sections are known to belong: a refused one never reaches a state
         $state = $proposed === null
             || ConfigDocument::unknownSections($proposed, $policy) !== []
             || ConfigDocument::refusedPaths($proposed, $policy) !== []
+            || ConfigDocument::scalarSections($proposed) !== []
             ? null
             : $this->stateFor($policy, $name, $existing, $proposed);
 
-        $problem = $this->problemWith($policy, $user, $sessionId, $name, $existing, $proposed, $state);
+        $undecodable = $proposed === null && !is_array($configuration) ? $this->whyUndecodable($configuration) : null;
+        $problem = $this->problemWith($policy, $user, $sessionId, $name, $existing, $proposed, $state, $undecodable);
         if ($problem !== null || $sessionId === null || $state === null) {
             return $this->errorResult($problem ?? 'No chat session context.');
         }
@@ -275,12 +293,13 @@ final readonly class ConfigProposalTools
         ?Configuration $existing,
         ?array $proposed,
         ?array $state,
+        ?string $undecodable,
     ): ?string {
         $checks = [
             fn (): ?string => $sessionId === null ? 'No chat session context.' : null,
             fn (): ?string => $this->identityProblem($policy, $user, $name, $existing),
             fn (): ?string => $proposed === null
-                ? 'The configuration must be an object, or a JSON or YAML object string.'
+                ? self::NOT_AN_OBJECT . ($undecodable === null ? '' : ' ' . $undecodable)
                 : null,
             fn (): ?string => self::listed(
                 ConfigDocument::unknownSections($proposed ?? [], $policy),
@@ -292,6 +311,11 @@ final readonly class ConfigProposalTools
                 ConfigDocument::refusedPaths($proposed ?? [], $policy),
                 '%s cannot be proposed. ' . $policy->withheldReason() . ' Send the document back '
                 . 'without them.',
+            ),
+            fn (): ?string => self::listed(
+                ConfigDocument::scalarSections($proposed ?? []),
+                '%s must be an object of the keys you change, e.g. {"general": {"description": "..."}}. '
+                . 'Omit a section to leave it as it is.',
             ),
             fn (): ?string => self::listed(
                 $state === null ? [] : $policy->problems($state, $existing === null),
@@ -407,6 +431,45 @@ final readonly class ConfigProposalTools
         }
 
         return is_array($decoded) ? $decoded : null;
+    }
+
+    /**
+     * Why decode() found no object in the string, so an agent can repair it instead of retrying blindly.
+     */
+    private function whyUndecodable(string $configuration): ?string
+    {
+        $reasons = [];
+        $trimmed = trim($configuration);
+        $looksLikeJson = $trimmed !== '' && in_array($trimmed[0], ['{', '['], true);
+        if ($looksLikeJson) {
+            json_decode($configuration, true);
+            if (json_last_error() !== JSON_ERROR_NONE) {
+                $reasons[] = 'JSON: ' . self::shortened(json_last_error_msg());
+            }
+        }
+
+        try {
+            $parsed = Yaml::parse($configuration);
+            if (!is_array($parsed)) {
+                $reasons[] = $parsed === null
+                    ? 'It parsed to an empty document, not to an object'
+                    : sprintf('It parsed to a scalar (%s), not to an object', get_debug_type($parsed));
+            }
+        } catch (ParseException $e) {
+            $reasons[] = 'YAML: ' . self::shortened($e->getMessage());
+        }
+
+        return $reasons === [] ? null : implode('; ', $reasons) . '.';
+    }
+
+    private static function shortened(string $message): string
+    {
+        $message = rtrim(trim($message), '.');
+        if (mb_strlen($message) <= self::MAX_REASON_LENGTH) {
+            return $message;
+        }
+
+        return mb_substr($message, 0, self::MAX_REASON_LENGTH) . '…';
     }
 
     private function load(ConfigProposalPolicyInterface $policy, string $name): ?Configuration
