@@ -104,19 +104,21 @@ class ConfigDocumentTest extends Unit
     {
         $stored = ['general' => ['name' => 'feed', 'mapping' => ['a' => 1, 'nested' => ['b' => 2]]]];
 
-        $this->assertSame($stored, ConfigDocument::fold($stored, [
-            'general' => ['mapping' => ['a' => 1, 'x' => null, 'nested' => ['b' => 2, 'y' => null]]],
-        ]));
+        $proposed = ['general' => ['mapping' => ['a' => 1, 'x' => null, 'nested' => ['b' => 2, 'y' => null]]]];
+
+        $this->assertSame($stored, ConfigDocument::fold($stored, $proposed));
     }
 
     public function testOnlyNullsNothingStoresAddNeitherAMapNorASection(): void
     {
         $stored = ['general' => ['name' => 'feed']];
 
-        $this->assertSame($stored, ConfigDocument::fold($stored, [
+        $proposed = [
             'general' => ['mapping' => ['x' => null]],
             'eventsSchema' => ['events' => null, 'filter' => ['y' => null]],
-        ]));
+        ];
+
+        $this->assertSame($stored, ConfigDocument::fold($stored, $proposed));
     }
 
     public function testAMapReplacedWholeIsStillEmptiedByOnlyNullsItLacks(): void
@@ -144,16 +146,15 @@ class ConfigDocumentTest extends Unit
         $stored = ['schema' => ['entities' => ['Car' => ['read' => true]]]];
         $policy = $this->perEntityPolicy();
 
-        $this->assertSame($stored, ConfigDocument::fold($stored, [
-            'schema' => ['entities' => ['Bike' => null, 'Car' => ['read' => true, 'x' => null]]],
-        ], $policy));
+        $nulls = ['schema' => ['entities' => ['Bike' => null, 'Car' => ['read' => true, 'x' => null]]]];
+        $this->assertSame($stored, ConfigDocument::fold($stored, $nulls, $policy));
+
         // naming only an entity nothing stores keeps the stored ones rather than emptying them
-        $this->assertSame($stored, ConfigDocument::fold($stored, ['schema' => ['entities' => ['Bike' => null]]], $policy));
-        $this->assertSame([], ConfigDocument::fold(
-            ['schema' => ['entities' => ['Car' => ['read' => true]]]],
-            ['schema' => ['entities' => ['Car' => null]]],
-            $policy,
-        )['schema']['entities']);
+        $onlyUnstored = ['schema' => ['entities' => ['Bike' => null]]];
+        $this->assertSame($stored, ConfigDocument::fold($stored, $onlyUnstored, $policy));
+
+        $cleared = ConfigDocument::fold($stored, ['schema' => ['entities' => ['Car' => null]]], $policy);
+        $this->assertSame([], $cleared['schema']['entities']);
     }
 
     public function testAnEmptySectionStillEmptiesAStoredListOrStandsInForAMissingSection(): void
