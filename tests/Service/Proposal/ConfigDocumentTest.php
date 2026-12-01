@@ -126,6 +126,14 @@ class ConfigDocumentTest extends Unit
         );
     }
 
+    public function testAListStoredWithGapsInItsKeysIsStillAList(): void
+    {
+        $stored = ['general' => ['name' => 'feed'], 'labelSettings' => [0 => ['id' => 'a'], 2 => ['id' => 'b']]];
+
+        $this->assertSame([], ConfigDocument::misshapenSections(['labelSettings' => [['id' => 'c']]], $stored));
+        $this->assertSame([], ConfigDocument::fold($stored, ['labelSettings' => []])['labelSettings']);
+    }
+
     public function testGeneralSentAsAListIsMisshapenEvenWithNothingStored(): void
     {
         $this->assertSame(['general'], ConfigDocument::misshapenSections(['general' => ['QA'], 'columns' => ['c']]));

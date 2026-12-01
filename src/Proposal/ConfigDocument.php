@@ -263,9 +263,19 @@ final class ConfigDocument
         );
     }
 
+    // a stored list may have gaps in its keys, so only a named key makes a map
     private static function isMap(mixed $value): bool
     {
-        return is_array($value) && $value !== [] && !array_is_list($value);
+        if (!is_array($value)) {
+            return false;
+        }
+        foreach (array_keys($value) as $key) {
+            if (is_string($key)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
