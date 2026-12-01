@@ -204,7 +204,7 @@ final readonly class ConfigProposalTools
         $state = $proposed === null
             || ConfigDocument::unknownSections($proposed, $policy) !== []
             || ConfigDocument::refusedPaths($proposed, $policy) !== []
-            || ConfigDocument::scalarSections($proposed) !== []
+            || ConfigDocument::misshapenSections($proposed, $existing?->getConfiguration() ?? []) !== []
             ? null
             : $this->stateFor($policy, $name, $existing, $proposed);
 
@@ -313,7 +313,7 @@ final readonly class ConfigProposalTools
                 . 'without them.',
             ),
             fn (): ?string => self::listed(
-                ConfigDocument::scalarSections($proposed ?? []),
+                ConfigDocument::misshapenSections($proposed ?? [], $existing?->getConfiguration() ?? []),
                 '%s must be an object of the keys you change, e.g. {"general": {"description": "..."}}. '
                 . 'Omit a section to leave it as it is.',
             ),
