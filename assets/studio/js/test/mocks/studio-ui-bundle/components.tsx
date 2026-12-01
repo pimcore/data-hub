@@ -23,8 +23,9 @@ export const Toolbar = passthrough
 export const GridContentRenderer = passthrough
 export const Spin = (): React.JSX.Element => <span>spin</span>
 export const Text = ({ children }: PropsWithChildren): React.JSX.Element => <span>{ children }</span>
-export const Button = ({ children, onClick }: PropsWithChildren): React.JSX.Element => (
+export const Button = ({ children, disabled, onClick }: PropsWithChildren): React.JSX.Element => (
   <button
+    disabled={ disabled }
     onClick={ onClick }
     type='button'
   >{ children }</button>

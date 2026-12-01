@@ -8,7 +8,9 @@
  *  @license    Pimcore Open Core License (POCL)
  */
 
-export const useTranslation = (): { t: (key: string) => string } => ({ t: (key: string) => key })
+type Translate = (key: string, options?: { count?: number }) => string
+const t: Translate = (key, options) => options?.count === undefined ? key : `${key}:${options.count}`
+export const useTranslation = (): { t: Translate } => ({ t })
 
 export const serviceIds = { 'DynamicTypes/AdvancedGridCellRegistry': 'advanced-grid-cell-registry' }
 

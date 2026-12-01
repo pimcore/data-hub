@@ -9,7 +9,7 @@
  */
 
 import React, { useState, useMemo } from 'react'
-import { IconTextButton, Modal, OperationalGrid, Accordion, Button, Checkbox, Flex, NoContent, SearchInput, type AccordionItemType } from '@pimcore/studio-ui-bundle/components'
+import { IconTextButton, Modal, OperationalGrid, Accordion, Button, Checkbox, Flex, NoContent, SearchInput, Text, type AccordionItemType } from '@pimcore/studio-ui-bundle/components'
 import { useTranslation } from '@pimcore/studio-ui-bundle/app'
 import { isNil } from 'lodash'
 import { type QueryEntity, type MutationEntity } from './types'
@@ -139,25 +139,33 @@ export const SchemaAccordion = ({
         >
           <SearchInput
             aria-label={ t('data-hub.schema.search-classes') }
+            maxWidth="100%"
             onChange={ (e) => { setSearchValue(e.target.value) } }
             placeholder={ t('data-hub.schema.search-classes') }
-            style={ { width: '100%', maxWidth: '100%' } }
             value={ searchValue }
             withoutAddon
           />
-          <Flex gap="small">
+          <Flex
+            align="center"
+            gap="small"
+          >
             <Button
+              disabled={ visibleClassNames.length === 0 }
               onClick={ () => { setSelectedClasses(current => selectClassNames(current, visibleClassNames, addedClassNames)) } }
               size="small"
             >
               {t('data-hub.schema.select-all')}
             </Button>
             <Button
+              disabled={ visibleClassNames.length === 0 }
               onClick={ () => { setSelectedClasses(current => deselectClassNames(current, visibleClassNames)) } }
               size="small"
             >
               {t('data-hub.schema.deselect-all')}
             </Button>
+            <Text type="secondary">
+              {t('data-hub.schema.selected-count', { count: selectedClasses.length })}
+            </Text>
           </Flex>
           {visibleClassNames.length === 0
             ? <NoContent text={ t('data-hub.schema.no-classes-found') } />

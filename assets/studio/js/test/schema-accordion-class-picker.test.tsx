@@ -64,12 +64,26 @@ describe('SchemaAccordion class picker', () => {
     expect(checkbox('Customer')).toBeChecked()
   })
 
-  it('shows an empty state when the search matches no class', () => {
+  it('shows an empty state and disables the select buttons when the search matches no class', () => {
     renderAccordion()
 
     search('nothing-matches')
     expect(screen.queryAllByRole('checkbox')).toHaveLength(0)
     expect(screen.getByText('data-hub.schema.no-classes-found')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'data-hub.schema.select-all' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'data-hub.schema.deselect-all' })).toBeDisabled()
+  })
+
+  it('counts the selected classes, without the ones already in the schema', () => {
+    renderAccordion()
+
+    expect(screen.getByText('data-hub.schema.selected-count:0')).toBeInTheDocument()
+    fireEvent.click(checkbox('News'))
+    expect(screen.getByText('data-hub.schema.selected-count:1')).toBeInTheDocument()
+
+    search('c')
+    fireEvent.click(screen.getByRole('button', { name: 'data-hub.schema.select-all' }))
+    expect(screen.getByText('data-hub.schema.selected-count:3')).toBeInTheDocument()
   })
 
   it('resets the selection and the search when the modal is closed', () => {
