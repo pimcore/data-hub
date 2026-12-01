@@ -10,6 +10,7 @@ All Datahub events are defined as a constant on component classes:
 - [Listing](https://github.com/pimcore/data-hub/blob/2.x/src/Event/GraphQL/ListingEvents.php)
 - [Ouput cache](https://github.com/pimcore/data-hub/blob/2.x/src/Event/GraphQL/OutputCacheEvents.php)
 - [Permission](https://github.com/pimcore/data-hub/blob/2.x/src/Event/GraphQL/PermissionEvents.php)
+- [Asset type](https://github.com/pimcore/data-hub/blob/2.x/src/Event/GraphQL/AssetTypeEvents.php)
 
 ## Event Subscriber Examples
 

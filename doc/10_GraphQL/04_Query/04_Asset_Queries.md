@@ -124,3 +124,52 @@ query {
   }
 }
 ```
+
+## Adding fields to the `asset` type
+
+Bundles and projects can add their own fields to the GraphQL `asset` type, for example to expose typed asset data
+instead of generic lists. Listen to `Pimcore\Bundle\DataHubBundle\Event\GraphQL\AssetTypeEvents::FIELDS`; the event
+(`AssetTypeFieldsEvent`) holds the core fields, takes new ones with `addField()` and tells which endpoint is being
+built (`getConfiguration()`, `null` outside an endpoint request). Core fields cannot be replaced: `addField()` throws
+for a name that is already taken, so check `hasField()` first.
+
+To let every endpoint decide on its own whether the fields are exposed, register a
+[special entity](../01_Configuration/04_Custom_Permissions.md) and add the fields only if the endpoint enables it.
+
+```php
+use GraphQL\Type\Definition\Type;
+use Pimcore\Bundle\DataHubBundle\Event\GraphQL\AssetTypeEvents;
+use Pimcore\Bundle\DataHubBundle\Event\GraphQL\Model\AssetTypeFieldsEvent;
+use Pimcore\Bundle\DataHubBundle\GraphQL\ElementDescriptor;
+use Pimcore\Bundle\DataHubBundle\WorkspaceHelper;
+use Pimcore\Model\Asset;
+use Symfony\Component\EventDispatcher\EventSubscriberInterface;
+
+class AssetFieldsSubscriber implements EventSubscriberInterface
+{
+    public static function getSubscribedEvents(): array
+    {
+        return [AssetTypeEvents::FIELDS => 'onAssetFields'];
+    }
+
+    public function onAssetFields(AssetTypeFieldsEvent $event): void
+    {
+        $enabled = $event->getConfiguration()?->getSpecialEntities()['my_asset_fields']['read'] ?? false;
+        if (!$enabled || $event->hasField('license')) {
+            return;
+        }
+
+        $event->addField('license', [
+            'type' => Type::string(),
+            // the resolver gets an ElementDescriptor; check the workspace permission like the core fields do
+            'resolve' => static function ($value) {
+                $asset = $value instanceof ElementDescriptor ? Asset::getById($value['id']) : null;
+
+                return $asset && WorkspaceHelper::checkPermission($asset, 'read')
+                    ? $asset->getMetadata('license')
+                    : null;
+            },
+        ]);
+    }
+}
+```

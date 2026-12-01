@@ -14,10 +14,15 @@ namespace Pimcore\Bundle\DataHubBundle\GraphQL\AssetType;
 
 use GraphQL\Type\Definition\ObjectType;
 use GraphQL\Type\Definition\Type;
+use Pimcore\Bundle\DataHubBundle\Configuration;
+use Pimcore\Bundle\DataHubBundle\Event\GraphQL\AssetTypeEvents;
+use Pimcore\Bundle\DataHubBundle\Event\GraphQL\Model\AssetTypeFieldsEvent;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Resolver;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Service;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Traits\ServiceTrait;
 use Pimcore\Bundle\DataHubBundle\GraphQL\TypeInterface\Element;
+use Pimcore\Bundle\DataHubBundle\PimcoreDataHubBundle;
+use Pimcore\Cache\RuntimeCache;
 
 /**
  * @internal
@@ -93,7 +98,7 @@ final class AssetType extends ObjectType
             'defaultValue' => [2],
         ];
 
-        $config['fields'] = [
+        $fields = [
             'creationDate' => [
                 'type' => Type::string(),
                 'resolve' => [$resolver, 'resolveCreationDate'],
@@ -226,6 +231,34 @@ final class AssetType extends ObjectType
                 'resolve' => [$elementResolver, 'resolveSiblings'],
             ],
         ];
+
+        // The type is built whenever a service needs it, which can be while the container is booting and before
+        // an endpoint request has set its context. The fields are resolved when the schema is first used.
+        $config['fields'] = fn (): array => $this->dispatchFieldsEvent($fields);
+    }
+
+    /**
+     * Lets listeners add fields to the type, e.g. bundles that expose their own asset data.
+     *
+     * @param array<string, mixed> $fields
+     *
+     * @return array<string, mixed>
+     */
+    private function dispatchFieldsEvent(array $fields): array
+    {
+        $context = RuntimeCache::isRegistered(PimcoreDataHubBundle::RUNTIME_CONTEXT_KEY)
+            ? RuntimeCache::get(PimcoreDataHubBundle::RUNTIME_CONTEXT_KEY)
+            : null;
+        $configuration = $context['configuration'] ?? null;
+
+        $event = new AssetTypeFieldsEvent(
+            $fields,
+            $configuration instanceof Configuration ? $configuration : null,
+            $this->getGraphQlService()
+        );
+        \Pimcore::getContainer()->get('event_dispatcher')->dispatch($event, AssetTypeEvents::FIELDS);
+
+        return $event->getFields();
     }
 
     public function getFieldname(): string
