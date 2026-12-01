@@ -216,6 +216,30 @@ class GraphQlConfigToolsTest extends Unit
         $this->assertSame([], $this->recorded);
     }
 
+    public function testANullForAKeyNothingStoresDeeperInAnEntityChangesNothing(): void
+    {
+        $this->stored->put($this->configuration(self::NAME, 'graphql', [
+            'general' => ['group' => 'web', 'description' => 'old', 'active' => true],
+            'schema' => ['queryEntities' => [
+                'Car' => ['id' => 'Car', 'columnConfig' => ['columns' => [['attributes' => ['attribute' => 'name']]]]],
+            ]],
+        ]));
+
+        $result = $this->tools()->propose(
+            $this->entityPolicy(),
+            'propose_graphql_config',
+            self::NAME,
+            ['schema' => ['queryEntities' => ['Car' => ['columnConfig' => ['unknownKey' => null]]]]],
+            null,
+        );
+
+        $this->assertStringStartsWith(
+            'This leaves the GraphQL configuration "shop" exactly as it is',
+            $this->payload($result, true)['error'],
+        );
+        $this->assertSame([], $this->recorded);
+    }
+
     private function policy(): GraphQlConfigPolicy
     {
         return new GraphQlConfigPolicy(

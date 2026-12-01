@@ -172,6 +172,22 @@ class ConfigDocumentTest extends Unit
         $this->assertSame(['Car' => ['read' => true], 'Bike' => ['read' => true]], $state['schema']['entities']);
     }
 
+    public function testPerEntityOnlyNullsItLacksDeeperInAnEntityKeepIt(): void
+    {
+        $stored = ['schema' => ['entities' => ['Car' => ['read' => true, 'settings' => ['a' => 1]]]]];
+        $policy = $this->perEntityPolicy();
+
+        $this->assertSame($stored, ConfigDocument::fold($stored, [
+            'schema' => ['entities' => ['Car' => ['settings' => ['unknownKey' => null]]]],
+        ], $policy));
+
+        // with a real change the entity still replaces whole, and the map sent is emptied as elsewhere
+        $state = ConfigDocument::fold($stored, [
+            'schema' => ['entities' => ['Car' => ['read' => false, 'settings' => ['unknownKey' => null]]]],
+        ], $policy);
+        $this->assertSame(['Car' => ['read' => false, 'settings' => []]], $state['schema']['entities']);
+    }
+
     public function testOnlyNullsAStoredListOrScalarLacksLeaveItAsItIs(): void
     {
         $stored = ['eventsSchema' => ['events' => ['a'], 'limit' => 5, 'name' => 'feed']];
