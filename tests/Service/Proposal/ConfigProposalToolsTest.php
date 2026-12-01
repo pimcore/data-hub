@@ -603,6 +603,56 @@ class ConfigProposalToolsTest extends Unit
         $this->assertSame([], $this->recorded);
     }
 
+    public function testAListSentForAStoredMapIsRefusedByName(): void
+    {
+        $this->stored->put($this->configuration('orders', [
+            'general' => ['active' => true, 'description' => 'd', 'group' => 'shop'],
+            'eventsSchema' => ['events' => ['a']],
+        ]));
+
+        $result = $this->tools($this->admin())->propose(
+            new RecordingConfigPolicy(),
+            self::TOOL,
+            'orders',
+            '{"general": ["QA"]}',
+            null,
+        );
+
+        $this->assertSame(
+            'general must be an object of the keys you change, e.g. {"general": {"description": '
+            . '"..."}}. Omit a section to leave it as it is.',
+            $this->payload($result, true)['error'],
+        );
+        $this->assertSame([], $this->recorded);
+    }
+
+    public function testAGeneralSentAsAListIsRefusedForANewConfiguration(): void
+    {
+        $result = $this->tools($this->admin())->propose(
+            new RecordingConfigPolicy(),
+            self::TOOL,
+            'orders',
+            ['general' => ['QA'], 'eventsSchema' => ['events' => ['a']]],
+            null,
+        );
+
+        $this->assertStringStartsWith('general must be an object', $this->payload($result, true)['error']);
+        $this->assertSame([], $this->recorded);
+    }
+
+    public function testASectionStoredAsAListMayStillBeReplacedByAList(): void
+    {
+        $this->stored->put($this->configuration('orders', [
+            'general' => ['active' => true],
+            'eventsSchema' => ['a'],
+        ]));
+
+        $this->tools($this->admin())
+            ->propose(new RecordingConfigPolicy(), self::TOOL, 'orders', ['eventsSchema' => ['b']], null);
+
+        $this->assertSame(['b'], $this->recorded[0][2]['subjectState']['eventsSchema']);
+    }
+
     public function testAProposalIsRecordedAsThePolicyComparesIt(): void
     {
         $this->stored->put($this->configuration('orders', [

@@ -248,23 +248,30 @@ final class ConfigDocument
     }
 
     /**
-     * Sections sent as a plain value: every section is an object of keys, so folding one in
-     * would replace it with something no save can write.
+     * Sections sent in a shape folding cannot take: a plain value, which no save can write, or
+     * a list where a map is stored (general always is one), which would replace every stored
+     * key the proposal never named.
      *
      * @param array<string, mixed> $proposed
+     * @param array<string, mixed> $stored
      *
      * @return list<string>
      */
-    public static function scalarSections(array $proposed): array
+    public static function misshapenSections(array $proposed, array $stored = []): array
     {
-        $scalar = [];
+        $misshapen = [];
         foreach ($proposed as $section => $value) {
-            if ($value !== null && !is_array($value)) {
-                $scalar[] = (string) $section;
+            $section = (string) $section;
+            if ($value === null || $value === []) {
+                continue;
+            }
+            if (!is_array($value)
+                || (array_is_list($value) && ($section === 'general' || self::isMap($stored[$section] ?? null)))) {
+                $misshapen[] = $section;
             }
         }
 
-        return $scalar;
+        return $misshapen;
     }
 
     /**
@@ -283,9 +290,19 @@ final class ConfigDocument
         );
     }
 
+    // a stored list may have gaps in its keys, so only a named key makes a map
     private static function isMap(mixed $value): bool
     {
-        return is_array($value) && $value !== [] && !array_is_list($value);
+        if (!is_array($value)) {
+            return false;
+        }
+        foreach (array_keys($value) as $key) {
+            if (is_string($key)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**

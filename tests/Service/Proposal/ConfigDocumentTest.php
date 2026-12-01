@@ -91,11 +91,11 @@ class ConfigDocumentTest extends Unit
         $this->assertSame([], $state['delivery']);
     }
 
-    public function testOnlySectionsSentAsAPlainValueAreScalar(): void
+    public function testSectionsSentAsAPlainValueAreMisshapen(): void
     {
         $this->assertSame(
             ['general', 'schema', 'workspaces'],
-            ConfigDocument::scalarSections([
+            ConfigDocument::misshapenSections([
                 'general' => 'inactive',
                 'schema' => 0,
                 'workspaces' => false,
@@ -104,6 +104,41 @@ class ConfigDocumentTest extends Unit
                 'security' => ['method' => 'none'],
             ]),
         );
+    }
+
+    public function testAListWhereAMapIsStoredIsMisshapen(): void
+    {
+        $this->assertSame(
+            ['general', 'workspaces'],
+            ConfigDocument::misshapenSections(
+                [
+                    'general' => ['QA'],
+                    'workspaces' => [['cpath' => '/a']],
+                    'columns' => ['c'],
+                    'delivery' => ['x'],
+                    'schema' => [],
+                ],
+                [
+                    'general' => ['name' => 'feed', 'active' => true],
+                    'workspaces' => ['object' => []],
+                    'columns' => ['a', 'b'],
+                    'schema' => ['classes' => []],
+                ],
+            ),
+        );
+    }
+
+    public function testAListStoredWithGapsInItsKeysIsStillAList(): void
+    {
+        $stored = ['general' => ['name' => 'feed'], 'labelSettings' => [0 => ['id' => 'a'], 2 => ['id' => 'b']]];
+
+        $this->assertSame([], ConfigDocument::misshapenSections(['labelSettings' => [['id' => 'c']]], $stored));
+        $this->assertSame([], ConfigDocument::fold($stored, ['labelSettings' => []])['labelSettings']);
+    }
+
+    public function testGeneralSentAsAListIsMisshapenEvenWithNothingStored(): void
+    {
+        $this->assertSame(['general'], ConfigDocument::misshapenSections(['general' => ['QA'], 'columns' => ['c']]));
     }
 
     public function testWithStoredRestoresWhatTheChangeSetNeverCarried(): void
