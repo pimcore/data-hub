@@ -40,7 +40,15 @@ import { trackConfigError } from '../../../../components/base-detail-view/track-
  * key's whole layout, so its resolved title comes with the ids and the row can label itself before
  * the key-group-relations lookup answers.
  */
-interface StoreKeyIds { groupId: number, keyId: number, fieldtype?: string, keyTitle?: string }
+interface StoreKeyIds {
+  groupId: number
+  keyId: number
+  fieldtype?: string
+  keyTitle?: string
+  /** The slot the column addresses; absent where the key declares no variants, as a stored column carries none */
+  variant?: string | null
+  variantLabel?: string
+}
 
 interface UseColumnEditorStateOptions {
   entity: string
@@ -165,9 +173,11 @@ export const useColumnEditorState = ({
           key: field.key,
           fieldtype: ids.fieldtype ?? (keyEntry !== undefined ? deriveColumnFieldtype(keyEntry) : ''),
           type: CLASSIFICATION_STORE_TYPE,
-          config: { groupId: ids.groupId, keyId: ids.keyId },
+          // the member is only written for a key that declares variants, so a key without them persists as today
+          config: { groupId: ids.groupId, keyId: ids.keyId, ...(ids.variant === undefined ? {} : { variant: ids.variant }) },
           localizable: field.localizable,
           keyTitle: ids.keyTitle,
+          variantLabel: ids.variantLabel,
           isNew: true
         }
       }

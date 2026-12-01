@@ -14,6 +14,8 @@
  * is told apart by key, keyId, groupId and locale; every other column by key and locale.
  */
 
+import { type DeclaredVariant, variantLabelOf } from './variant-slots'
+
 export const CLASSIFICATION_STORE_TYPE = 'dataobject.classificationstore'
 
 interface IdentityColumn {
@@ -24,6 +26,8 @@ interface IdentityColumn {
   pipelineConfig?: Record<string, any>
   /** Frontend-only, set when the key picker reported one; never persisted */
   keyTitle?: string
+  /** Frontend-only label of the variant the column addresses; never persisted */
+  variantLabel?: string
 }
 
 /** As much of an available-columns entry as labelling a column reads */
@@ -34,8 +38,13 @@ export interface LabelledField {
 
 const idPart = (value: unknown): string => value === undefined || value === null ? '' : String(value)
 
-const identityOf = (key: string, locale: string | null | undefined, keyId: unknown, groupId: unknown): string =>
-  `${key}|${idPart(keyId)}|${idPart(groupId)}|${locale ?? ''}`
+const identityOf = (
+  key: string,
+  locale: string | null | undefined,
+  keyId: unknown,
+  groupId: unknown,
+  variant: unknown = undefined
+): string => `${key}|${idPart(keyId)}|${idPart(groupId)}|${locale ?? ''}|${idPart(variant)}`
 
 /** Key suffix of the tree leaf which opens the key picker for a store field */
 export const PICK_KEY_SUFFIX = '-pick-key'
@@ -54,7 +63,22 @@ export const columnIds = (column: Pick<IdentityColumn, 'config' | 'pipelineConfi
 export const columnIdentity = (column: IdentityColumn, locale: string | null | undefined): string => {
   if (!isClassificationStore(column.type)) return identityOf(column.key, locale, undefined, undefined)
   const { keyId, groupId } = columnIds(column)
-  return identityOf(column.key, locale, keyId, groupId)
+  // two columns of one key differ only by the slot they address, so the variant belongs in the identity
+  return identityOf(column.key, locale, keyId, groupId, column.config?.variant)
+}
+
+/** Separates the variant a cell key addresses from the key it qualifies */
+const VARIANT_SEPARATOR = '#'
+
+/**
+ * The variant a response cell key addresses after its `#`, or undefined for a key naming none. The ids travel in
+ * `additionalAttributes`, which carries no variant, so the suffix is the only place the response states it.
+ */
+const responseVariant = (key: string): string | undefined => {
+  // the backend appends the variant last, so the final separator is the one that qualifies the key:
+  // a key name may itself contain `#`, and splitting on the first would take part of the name as the variant
+  const separator = key.lastIndexOf(VARIANT_SEPARATOR)
+  return separator === -1 ? undefined : key.slice(separator + 1).trim()
 }
 
 /** Identity of a response entry: the key's prefix before the first dot, `additionalAttributes` for the ids */
@@ -65,7 +89,13 @@ export const responseIdentity = (
   const key = String(entry.key)
   if (!isStore) return identityOf(key, entry.locale, undefined, undefined)
   const prefix = key.split('.')[0]
-  return identityOf(prefix, entry.locale, entry.additionalAttributes?.keyId, entry.additionalAttributes?.groupId)
+  return identityOf(
+    prefix,
+    entry.locale,
+    entry.additionalAttributes?.keyId,
+    entry.additionalAttributes?.groupId,
+    responseVariant(key)
+  )
 }
 
 /** The available field a column belongs to: by ids for classification-store columns, else by key */
@@ -108,6 +138,8 @@ export interface StoreKeyLabel {
   groupName: string
   /** Resolved in the label language; absent where the backend predates the member */
   keyTitle?: string | null
+  /** The key's declared variants; absent where the backend predates the member, and null for a key declaring none */
+  variants?: DeclaredVariant[] | null
 }
 
 /** Lookup key of one Classification Store key inside a label map */
@@ -157,11 +189,23 @@ export const columnLabel = (
   if (keyId === undefined || groupId === undefined) return fieldLabel()
 
   const labels = sources.storeKeys?.get(storeKeyId(groupId, keyId))
-  if (labels !== undefined) {
-    return `${firstNonEmpty(labels.keyTitle, labels.keyName) ?? ''} [${labels.groupName}]`
-  }
+  const key = labels !== undefined
+    ? `${firstNonEmpty(labels.keyTitle, labels.keyName) ?? ''} [${labels.groupName}]`
+    : firstNonEmpty(column.keyTitle) ?? storeKeyIdentifier(column.key, groupId, keyId)
 
-  return firstNonEmpty(column.keyTitle) ?? storeKeyIdentifier(column.key, groupId, keyId)
+  return `${key}${variantSuffix(column, labels)}`
+}
+
+/**
+ * What tells one variant column of a key apart from another: the variant's declared label, else the name the
+ * column itself carries. Nothing for the default slot, and nothing for a key declaring no variants - those
+ * columns carry no `variant` member and read exactly as they do today.
+ */
+const variantSuffix = (column: IdentityColumn, labels: StoreKeyLabel | undefined): string => {
+  const variant = column.config?.variant
+  if (typeof variant !== 'string' || variant === '') return ''
+
+  return ` (${variantLabelOf(labels?.variants, variant, column.variantLabel)})`
 }
 
 /**
