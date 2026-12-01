@@ -181,6 +181,41 @@ class GraphQlConfigToolsTest extends Unit
         $this->assertSame([], $this->recorded);
     }
 
+    public function testTheProposeToolRefusesOnlyANullForAKeyNothingStoresAsNoChange(): void
+    {
+        // no query entities: the policy looks a class up by name in the database
+        $this->stored->put($this->configuration(self::NAME, 'graphql', [
+            'general' => ['group' => 'web', 'description' => 'old', 'active' => true],
+            'security' => ['method' => 'datahub_apikey', 'apikey' => ['secret']],
+        ]));
+
+        $result = (new ProposeGraphQlConfigTool($this->tools(), $this->policy()))
+            ->execute(self::NAME, '{"general":{"unknownKey":null}}', 'Add a key');
+
+        $this->assertStringStartsWith(
+            'This leaves the GraphQL configuration "shop" exactly as it is',
+            $this->payload($result, true)['error'],
+        );
+        $this->assertSame([], $this->recorded);
+    }
+
+    public function testANullForAKeyNothingStoresBesideTheEntityPathsChangesNothing(): void
+    {
+        $result = $this->tools()->propose(
+            $this->entityPolicy(),
+            'propose_graphql_config',
+            self::NAME,
+            ['schema' => ['queryEntities' => ['Manufacturer' => null], 'unknownKey' => null]],
+            null,
+        );
+
+        $this->assertStringStartsWith(
+            'This leaves the GraphQL configuration "shop" exactly as it is',
+            $this->payload($result, true)['error'],
+        );
+        $this->assertSame([], $this->recorded);
+    }
+
     private function policy(): GraphQlConfigPolicy
     {
         return new GraphQlConfigPolicy(
