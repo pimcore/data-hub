@@ -239,24 +239,31 @@ final class ConfigDocument
     /**
      * The proposed map without the nulls for keys the stored one lacks, at any depth: Change
      * Control reads such a null as no change, so a review of only that would have nothing to
-     * apply. Null when nothing is left; a map replaced whole is then emptied, one merged per
-     * entity is kept.
+     * apply. Null when nothing is left; a stored map replaced whole is then emptied, while an
+     * entity map, an entity in it, or a stored list or scalar is kept.
      *
      * @param array<array-key, mixed> $proposed
      * @param list<string>            $perEntity keys of this map merged per entity
+     * @param bool                    $entities  whether this map's keys are entities
      *
      * @return array<array-key, mixed>|null
      */
-    private static function withoutUnstoredNulls(array $proposed, mixed $stored, array $perEntity = []): ?array
-    {
+    private static function withoutUnstoredNulls(
+        array $proposed,
+        mixed $stored,
+        array $perEntity = [],
+        bool $entities = false,
+    ): ?array {
         $stored = is_array($stored) ? $stored : [];
         $kept = [];
         foreach ($proposed as $key => $value) {
             $isStored = array_key_exists($key, $stored);
             if (self::isMap($value)) {
-                $value = self::withoutUnstoredNulls($value, $stored[$key] ?? null);
+                $isEntityMap = in_array((string) $key, $perEntity, true);
+                $value = self::withoutUnstoredNulls($value, $stored[$key] ?? null, [], $isEntityMap);
                 if ($value === null) {
-                    if (!$isStored || in_array((string) $key, $perEntity, true)) {
+                    // only a stored map is emptied: an entity sent replaces whole only with a real change
+                    if ($entities || $isEntityMap || !self::isMap($stored[$key] ?? null)) {
                         continue;
                     }
                     $value = [];

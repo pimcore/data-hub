@@ -157,6 +157,30 @@ class ConfigDocumentTest extends Unit
         $this->assertSame([], $cleared['schema']['entities']);
     }
 
+    public function testPerEntityAnEntitySentWithOnlyNullsItLacksIsKept(): void
+    {
+        $stored = ['schema' => ['entities' => ['Car' => ['read' => true], 'Bike' => ['read' => false]]]];
+        $policy = $this->perEntityPolicy();
+
+        $this->assertSame($stored, ConfigDocument::fold($stored, [
+            'schema' => ['entities' => ['Car' => ['unknownKey' => null]]],
+        ], $policy));
+
+        $state = ConfigDocument::fold($stored, [
+            'schema' => ['entities' => ['Car' => ['unknownKey' => null], 'Bike' => ['read' => true]]],
+        ], $policy);
+        $this->assertSame(['Car' => ['read' => true], 'Bike' => ['read' => true]], $state['schema']['entities']);
+    }
+
+    public function testOnlyNullsAStoredListOrScalarLacksLeaveItAsItIs(): void
+    {
+        $stored = ['eventsSchema' => ['events' => ['a'], 'limit' => 5, 'name' => 'feed']];
+
+        $this->assertSame($stored, ConfigDocument::fold($stored, [
+            'eventsSchema' => ['events' => ['unknownKey' => null], 'limit' => ['x' => null]],
+        ]));
+    }
+
     public function testAnEmptySectionStillEmptiesAStoredListOrStandsInForAMissingSection(): void
     {
         $state = ConfigDocument::fold(['general' => ['name' => 'feed'], 'columns' => ['a', 'b']], [
