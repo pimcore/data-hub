@@ -53,6 +53,8 @@ class GraphQlConfigToolsTest extends Unit
 
     private const string NAME = 'shop';
 
+    private const string UNCHANGED = 'This leaves the GraphQL configuration "shop" exactly as it is';
+
     private InMemoryStoredConfigurations $stored;
 
     /** @var list<array<string, mixed>> */
@@ -193,7 +195,7 @@ class GraphQlConfigToolsTest extends Unit
             ->execute(self::NAME, '{"general":{"unknownKey":null}}', 'Add a key');
 
         $this->assertStringStartsWith(
-            'This leaves the GraphQL configuration "shop" exactly as it is',
+            self::UNCHANGED,
             $this->payload($result, true)['error'],
         );
         $this->assertSame([], $this->recorded);
@@ -210,7 +212,7 @@ class GraphQlConfigToolsTest extends Unit
         );
 
         $this->assertStringStartsWith(
-            'This leaves the GraphQL configuration "shop" exactly as it is',
+            self::UNCHANGED,
             $this->payload($result, true)['error'],
         );
         $this->assertSame([], $this->recorded);
@@ -234,7 +236,7 @@ class GraphQlConfigToolsTest extends Unit
         );
 
         $this->assertStringStartsWith(
-            'This leaves the GraphQL configuration "shop" exactly as it is',
+            self::UNCHANGED,
             $this->payload($result, true)['error'],
         );
         $this->assertSame([], $this->recorded);

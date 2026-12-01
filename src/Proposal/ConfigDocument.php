@@ -259,28 +259,48 @@ final class ConfigDocument
         $stored = is_array($stored) ? $stored : [];
         $kept = [];
         foreach ($proposed as $key => $value) {
-            $isStored = array_key_exists($key, $stored);
             if (self::isMap($value)) {
-                // an entity sent replaces whole only with a real change, at any depth in it
-                if ($entities && self::withoutUnstoredNulls($value, $stored[$key] ?? null, [], false, true) === null) {
+                $value = self::keptMap($key, $value, $stored[$key] ?? null, $perEntity, $entities, $dropEmpty);
+                if ($value === null) {
                     continue;
                 }
-                $isEntityMap = in_array((string) $key, $perEntity, true);
-                $value = self::withoutUnstoredNulls($value, $stored[$key] ?? null, [], $isEntityMap, $dropEmpty);
-                if ($value === null) {
-                    // only a stored map is emptied
-                    if ($dropEmpty || $isEntityMap || !self::isMap($stored[$key] ?? null)) {
-                        continue;
-                    }
-                    $value = [];
-                }
-            } elseif ($value === null && !$isStored) {
+            } elseif ($value === null && !array_key_exists($key, $stored)) {
                 continue;
             }
             $kept[$key] = $value;
         }
 
         return $kept === [] ? null : $kept;
+    }
+
+    /**
+     * One map of withoutUnstoredNulls() as kept, or null when it is dropped.
+     *
+     * @param array<array-key, mixed> $value
+     * @param list<string>            $perEntity
+     *
+     * @return array<array-key, mixed>|null
+     */
+    private static function keptMap(
+        int|string $key,
+        array $value,
+        mixed $stored,
+        array $perEntity,
+        bool $entities,
+        bool $dropEmpty,
+    ): ?array {
+        // an entity sent replaces whole only with a real change, at any depth in it
+        if ($entities && self::withoutUnstoredNulls($value, $stored, [], false, true) === null) {
+            return null;
+        }
+        $isEntityMap = in_array((string) $key, $perEntity, true);
+        $kept = self::withoutUnstoredNulls($value, $stored, [], $isEntityMap, $dropEmpty);
+        if ($kept !== null) {
+            return $kept;
+        }
+
+        // only a stored map is emptied
+        return $dropEmpty || $isEntityMap || !self::isMap($stored) ? null : [];
     }
 
     /**
