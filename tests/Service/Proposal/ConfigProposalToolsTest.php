@@ -466,6 +466,52 @@ class ConfigProposalToolsTest extends Unit
         $this->assertSame([], $this->recorded);
     }
 
+    public function testAnActiveFlagThatIsNotABooleanIsRefused(): void
+    {
+        // the runtime would serve "false" as active while the review showed it inactive
+        $this->stored->put($this->configuration('orders', ['general' => ['active' => true]]));
+
+        $result = $this->tools($this->admin())->propose(
+            new RecordingConfigPolicy(['Unknown event "x".']),
+            self::TOOL,
+            'orders',
+            ['general' => ['active' => 'false']],
+            null,
+        );
+
+        $this->assertSame(
+            "general.active must be true or false.\nUnknown event \"x\".",
+            $this->payload($result, true)['error'],
+        );
+        $this->assertSame([], $this->recorded);
+
+        $created = $this->tools($this->admin())->propose(
+            new RecordingConfigPolicy(),
+            self::TOOL,
+            'new-orders',
+            '{"general":{"active":"on"}}',
+            null,
+        );
+        $this->assertSame('general.active must be true or false.', $this->payload($created, true)['error']);
+        $this->assertSame([], $this->recorded);
+    }
+
+    public function testAnActiveFlagStoredAsItIsCanStay(): void
+    {
+        $this->stored->put($this->configuration('orders', ['general' => ['active' => '1', 'description' => 'old']]));
+
+        $result = $this->tools($this->admin())->propose(
+            new RecordingConfigPolicy(),
+            self::TOOL,
+            'orders',
+            ['general' => ['description' => 'new']],
+            null,
+        );
+
+        $this->assertFalse($result->isError);
+        $this->assertSame('1', $this->recorded[0][2]['subjectState']['general']['active']);
+    }
+
     public function testAProposalThatChangesNothingIsRefused(): void
     {
         $this->stored->put($this->configuration('orders', [

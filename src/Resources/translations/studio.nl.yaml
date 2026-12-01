@@ -53,7 +53,11 @@ data-hub.schema.mutation-schema: Mutatieschema
 data-hub.schema.generic-types: Generieke typen
 data-hub.schema.entity: Entiteit
 data-hub.schema.settings: Instellingen
-data-hub.schema.select-class: Klasse selecteren...
+data-hub.schema.search-classes: Klassen zoeken...
+data-hub.schema.no-classes-found: Geen klassen gevonden
+data-hub.schema.select-all: Alles selecteren
+data-hub.schema.deselect-all: Alles deselecteren
+data-hub.schema.selected-count: 'Geselecteerd: {{count}}'
 data-hub.schema.query-modal-title: "Queryschemavelden - {{entity}}"
 data-hub.schema.mutation-modal-title: "Mutatieschemavelden - {{entity}}"
 data-hub.schema.class-attributes: Klasseattributen

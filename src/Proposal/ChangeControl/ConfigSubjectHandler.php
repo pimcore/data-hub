@@ -14,6 +14,8 @@ declare(strict_types=1);
 
 namespace Pimcore\Bundle\DataHubBundle\Proposal\ChangeControl;
 
+use function array_unique;
+use function array_values;
 use function implode;
 use LogicException;
 use Pimcore\Bundle\ChangeControlBundle\Merge\Exception\UnsupportedMergeSaveModeException;
@@ -149,10 +151,11 @@ final readonly class ConfigSubjectHandler implements SubjectHandlerInterface
         // a normaliser restores from what was stored before, never from the configuration a create makes below
         $storedBefore = $stored?->getConfiguration() ?? [];
         // an amendment made in the review, or a reference removed while it waited, never met the propose tool's checks
-        $problems = $this->policy->problems(
-            ConfigDocument::readable($this->withIdentity($finalData, $name), $this->policy),
-            $isNew,
-        );
+        $readable = ConfigDocument::readable($this->withIdentity($finalData, $name), $this->policy);
+        $problems = array_values(array_unique([
+            ...ConfigDocument::activeProblems($readable, $storedBefore),
+            ...$this->policy->problems($readable, $isNew),
+        ]));
         if ($problems !== []) {
             throw new LogicException(sprintf(
                 'Refusing to apply the %s "%s": %s',

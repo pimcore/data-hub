@@ -14,6 +14,8 @@ declare(strict_types=1);
 
 namespace Pimcore\Bundle\DataHubBundle\Proposal\Mcp;
 
+use function array_unique;
+use function array_values;
 use function bin2hex;
 use function get_debug_type;
 use function implode;
@@ -318,7 +320,10 @@ final readonly class ConfigProposalTools
                 . 'Omit a section to leave it as it is.',
             ),
             fn (): ?string => self::listed(
-                $state === null ? [] : $policy->problems($state, $existing === null),
+                $state === null ? [] : array_values(array_unique([
+                    ...ConfigDocument::activeProblems($state, $existing?->getConfiguration() ?? []),
+                    ...$policy->problems($state, $existing === null),
+                ])),
                 '%s',
                 "\n",
             ),
