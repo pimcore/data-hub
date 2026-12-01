@@ -33,7 +33,7 @@
     "codeception/module-symfony": "^3.8",
     "symfony/dotenv": "^7.2",
     "symfony/runtime": "^7.4",
-    "mcp/sdk": "^0.7"
+    "mcp/sdk": "^0.10"
   },
   "autoload": {
     "psr-4": {
