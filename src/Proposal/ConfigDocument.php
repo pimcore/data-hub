@@ -27,6 +27,7 @@ use function implode;
 use function in_array;
 use InvalidArgumentException;
 use function is_array;
+use function is_bool;
 use function ksort;
 use function preg_match;
 use const SORT_STRING;
@@ -218,6 +219,32 @@ final class ConfigDocument
         }
 
         return $state;
+    }
+
+    /**
+     * The runtime serves or runs a configuration whose general.active is truthy, the review reads
+     * only true as active; a value stored before the proposal is the configuration's own.
+     *
+     * @param array<string, mixed> $state
+     * @param array<string, mixed> $stored
+     *
+     * @return list<string>
+     */
+    public static function activeProblems(array $state, array $stored): array
+    {
+        $general = $state['general'] ?? null;
+        if (!is_array($general) || !array_key_exists('active', $general) || is_bool($general['active'])) {
+            return [];
+        }
+
+        // an explicit null is a value too; only a key that is absent leaves the flag alone
+        $storedGeneral = $stored['general'] ?? null;
+        if (is_array($storedGeneral) && array_key_exists('active', $storedGeneral)
+            && $storedGeneral['active'] === $general['active']) {
+            return [];
+        }
+
+        return ['general.active must be true or false.'];
     }
 
     /**
