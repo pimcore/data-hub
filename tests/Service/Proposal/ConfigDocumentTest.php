@@ -22,6 +22,8 @@ use function sprintf;
 
 class ConfigDocumentTest extends Unit
 {
+    private const ACTIVE_PROBLEM = 'general.active must be true or false.';
+
     public function testReadableDropsBookkeepingAndWithheldPaths(): void
     {
         $readable = ConfigDocument::readable([
@@ -332,11 +334,11 @@ class ConfigDocumentTest extends Unit
     public function testAnActiveFlagThatIsNotABooleanIsRefused(mixed $active): void
     {
         $this->assertSame(
-            ['general.active must be true or false.'],
+            [self::ACTIVE_PROBLEM],
             ConfigDocument::activeProblems(['general' => ['active' => $active]], ['general' => ['active' => true]]),
         );
         $this->assertSame(
-            ['general.active must be true or false.'],
+            [self::ACTIVE_PROBLEM],
             ConfigDocument::activeProblems(['general' => ['active' => $active]], []),
         );
     }
@@ -355,7 +357,13 @@ class ConfigDocumentTest extends Unit
 
     public function testABooleanOrMissingActiveFlagIsAllowed(): void
     {
-        foreach ([['general' => ['active' => true]], ['general' => ['active' => false]], ['general' => []], []] as $state) {
+        $states = [
+            ['general' => ['active' => true]],
+            ['general' => ['active' => false]],
+            ['general' => []],
+            [],
+        ];
+        foreach ($states as $state) {
             $this->assertSame([], ConfigDocument::activeProblems($state, ['general' => ['active' => 'on']]));
         }
     }
@@ -366,7 +374,7 @@ class ConfigDocumentTest extends Unit
 
         $this->assertSame([], ConfigDocument::activeProblems(['general' => ['active' => '1']], $stored));
         $this->assertSame(
-            ['general.active must be true or false.'],
+            [self::ACTIVE_PROBLEM],
             ConfigDocument::activeProblems(['general' => ['active' => 1]], $stored),
         );
     }
