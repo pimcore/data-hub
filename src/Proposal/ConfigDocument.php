@@ -175,7 +175,8 @@ final class ConfigDocument
      * The stored document with the proposal laid over it, section by section and then key by
      * key. A list replaces wholesale — half a list is not a thing a reviewer can read.
      *
-     * A section sent as null or as an empty map names no key, so it changes nothing. A decoded
+     * A section sent as null or as an empty map names no key, so it changes nothing; nor does a
+     * key sent as null that the section does not store. A decoded
      * document cannot tell an empty map from an empty list, so the stored section decides: only
      * a stored list is emptied by it.
      *
@@ -210,6 +211,10 @@ final class ConfigDocument
             }
 
             foreach ($value as $key => $child) {
+                // Change Control reads a null leaf the stored document lacks as no change
+                if ($child === null && !array_key_exists($key, $state[$section])) {
+                    continue;
+                }
                 $state[$section][$key] = in_array($section . '.' . $key, $perEntity, true)
                     && is_array($child) && $child !== [] && !array_is_list($child)
                     ? self::foldEntities($state[$section][$key] ?? null, $child)

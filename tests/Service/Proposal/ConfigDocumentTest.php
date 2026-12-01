@@ -78,6 +78,23 @@ class ConfigDocumentTest extends Unit
         $this->assertSame($stored, ConfigDocument::fold($stored, ['general' => null, 'workspaces' => []]));
     }
 
+    public function testANullForAKeyNothingStoresAddsNoKey(): void
+    {
+        $stored = ['general' => ['name' => 'feed', 'description' => 'Daily feed']];
+
+        $this->assertSame($stored, ConfigDocument::fold($stored, ['general' => ['unknownKey' => null]]));
+    }
+
+    public function testANullForAStoredKeyStillClearsIt(): void
+    {
+        $state = ConfigDocument::fold(
+            ['general' => ['name' => 'feed', 'description' => 'Daily feed']],
+            ['general' => ['description' => null]],
+        );
+
+        $this->assertSame(['name' => 'feed', 'description' => null], $state['general']);
+    }
+
     public function testAnEmptySectionStillEmptiesAStoredListOrStandsInForAMissingSection(): void
     {
         $state = ConfigDocument::fold(['general' => ['name' => 'feed'], 'columns' => ['a', 'b']], [

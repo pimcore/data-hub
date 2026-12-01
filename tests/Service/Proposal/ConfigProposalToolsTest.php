@@ -526,6 +526,33 @@ class ConfigProposalToolsTest extends Unit
         );
     }
 
+    public function testAProposalOfOnlyANullForAKeyNothingStoresChangesNothing(): void
+    {
+        $this->stored->put($this->configuration('orders', ['general' => ['active' => true, 'description' => 'd']]));
+
+        $result = $this->tools($this->admin())
+            ->propose(new RecordingConfigPolicy(), self::TOOL, 'orders', '{"general": {"unknownKey": null}}', null);
+
+        $this->assertStringStartsWith(self::UNCHANGED, $this->payload($result, true)['error']);
+        $this->assertSame([], $this->recorded);
+    }
+
+    public function testANullForAKeyNothingStoresIsLeftOutOfAProposalThatChangesSomethingElse(): void
+    {
+        $this->stored->put($this->configuration('orders', ['general' => ['active' => true, 'description' => 'd']]));
+
+        $this->tools($this->admin())->propose(
+            new RecordingConfigPolicy(),
+            self::TOOL,
+            'orders',
+            ['general' => ['unknownKey' => null, 'description' => 'e']],
+            null,
+        );
+
+        $this->assertArrayNotHasKey('unknownKey', $this->recorded[0][2]['subjectState']['general']);
+        $this->assertSame('e', $this->recorded[0][2]['subjectState']['general']['description']);
+    }
+
     public function testAProposalOfOnlyAnEmptySectionChangesNothing(): void
     {
         $this->stored->put($this->configuration('orders', ['general' => ['active' => true, 'description' => 'd']]));
