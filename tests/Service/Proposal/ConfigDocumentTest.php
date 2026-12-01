@@ -23,7 +23,7 @@ use function sprintf;
 
 class ConfigDocumentTest extends Unit
 {
-    private const string DAILY_FEED = self::DAILY_FEED;
+    private const string DAILY_FEED = 'Daily feed';
 
     public function testReadableDropsBookkeepingAndWithheldPaths(): void
     {
