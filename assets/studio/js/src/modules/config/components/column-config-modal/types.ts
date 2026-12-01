@@ -94,6 +94,12 @@ export interface AdvancedEditorColumn {
    */
   keyTitle?: string
   /**
+   * Frontend-only label of the variant this column addresses, as the key picker reported it. Never persisted:
+   * the row falls back to the declared label the key-group-relations lookup reports, then to the variant name
+   * the column itself carries.
+   */
+  variantLabel?: string
+  /**
    * Frontend-only: true for columns added during the current editing session.
    * Drives the initial collapse state — only freshly added advanced columns mount
    * expanded, while columns loaded from the persisted config stay collapsed. Never persisted.

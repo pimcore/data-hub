@@ -12,6 +12,7 @@ import { useEffect, useMemo, useState } from 'react'
 import { useAppDispatch } from '@pimcore/studio-ui-bundle/app'
 import { api } from '@pimcore/studio-ui-bundle/api/data-object'
 import { type StoreKeyLabel, storeKeyId } from './column-identity'
+import { type DeclaredVariant } from './variant-slots'
 
 /** One Classification Store field whose configured keys need labelling */
 export interface StoreFieldRef {
@@ -34,6 +35,8 @@ interface RelationItem {
   groupName: string
   /** Read untyped: the member ships ahead of the generated client */
   keyTitle?: string | null
+  /** The key's declared variants; absent where the backend predates the member */
+  variants?: DeclaredVariant[] | null
 }
 
 interface RelationPage {
@@ -57,7 +60,8 @@ const labelsOf = (pages: RelationItem[][]): Map<string, StoreKeyLabel> => {
       resolved.set(storeKeyId(item.groupId, item.keyId), {
         keyName: item.keyName,
         groupName: item.groupName,
-        keyTitle: item.keyTitle
+        keyTitle: item.keyTitle,
+        variants: item.variants
       })
     }
   }
