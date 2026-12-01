@@ -326,6 +326,51 @@ class ConfigDocumentTest extends Unit
         ConfigDocument::readable(['delivery' => ['transmitter' => 'x']], $policy);
     }
 
+    /**
+     * @dataProvider nonBooleanActiveValues
+     */
+    public function testAnActiveFlagThatIsNotABooleanIsRefused(mixed $active): void
+    {
+        $this->assertSame(
+            ['general.active must be true or false.'],
+            ConfigDocument::activeProblems(['general' => ['active' => $active]], ['general' => ['active' => true]]),
+        );
+        $this->assertSame(
+            ['general.active must be true or false.'],
+            ConfigDocument::activeProblems(['general' => ['active' => $active]], []),
+        );
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function nonBooleanActiveValues(): iterable
+    {
+        yield 'the string false' => ['false'];
+        yield 'the string on' => ['on'];
+        yield 'one' => [1];
+        yield 'zero' => [0];
+        yield 'a list' => [[]];
+    }
+
+    public function testABooleanOrMissingActiveFlagIsAllowed(): void
+    {
+        foreach ([['general' => ['active' => true]], ['general' => ['active' => false]], ['general' => []], []] as $state) {
+            $this->assertSame([], ConfigDocument::activeProblems($state, ['general' => ['active' => 'on']]));
+        }
+    }
+
+    public function testAnActiveFlagStoredAsItIsStaysAllowed(): void
+    {
+        $stored = ['general' => ['active' => '1']];
+
+        $this->assertSame([], ConfigDocument::activeProblems(['general' => ['active' => '1']], $stored));
+        $this->assertSame(
+            ['general.active must be true or false.'],
+            ConfigDocument::activeProblems(['general' => ['active' => 1]], $stored),
+        );
+    }
+
     private function wildcardPolicy(): ConfigProposalPolicyInterface
     {
         $policy = $this->createStub(ConfigProposalPolicyInterface::class);

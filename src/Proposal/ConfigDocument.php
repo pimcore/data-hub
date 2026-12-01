@@ -27,6 +27,7 @@ use function implode;
 use function in_array;
 use InvalidArgumentException;
 use function is_array;
+use function is_bool;
 use function ksort;
 use function preg_match;
 use const SORT_STRING;
@@ -218,6 +219,26 @@ final class ConfigDocument
         }
 
         return $state;
+    }
+
+    /**
+     * The runtime serves or runs a configuration whose general.active is truthy, the review reads
+     * only true as active; a value stored before the proposal is the configuration's own.
+     *
+     * @param array<string, mixed> $state
+     * @param array<string, mixed> $stored
+     *
+     * @return list<string>
+     */
+    public static function activeProblems(array $state, array $stored): array
+    {
+        $active = is_array($state['general'] ?? null) ? ($state['general']['active'] ?? null) : null;
+        $storedActive = is_array($stored['general'] ?? null) ? ($stored['general']['active'] ?? null) : null;
+        if ($active === null || is_bool($active) || $active === $storedActive) {
+            return [];
+        }
+
+        return ['general.active must be true or false.'];
     }
 
     /**
