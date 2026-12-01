@@ -75,7 +75,9 @@ const VARIANT_SEPARATOR = '#'
  * `additionalAttributes`, which carries no variant, so the suffix is the only place the response states it.
  */
 const responseVariant = (key: string): string | undefined => {
-  const separator = key.indexOf(VARIANT_SEPARATOR)
+  // the backend appends the variant last, so the final separator is the one that qualifies the key:
+  // a key name may itself contain `#`, and splitting on the first would take part of the name as the variant
+  const separator = key.lastIndexOf(VARIANT_SEPARATOR)
   return separator === -1 ? undefined : key.slice(separator + 1).trim()
 }
 

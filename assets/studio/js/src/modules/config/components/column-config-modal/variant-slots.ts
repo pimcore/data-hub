@@ -66,7 +66,9 @@ export const variantSlotsOf = (key: VariantDeclaration): VariantSlot[] => {
   const declared = declaredVariantsOf(key.variants)
 
   if (declared.length === 0) {
-    return [{}]
+    // a key declaring no named variants keeps its single unqualified column, exactly as it is stored today -
+    // unless it declines the unqualified value, in which case it has no slot a column could address
+    return key.defaultVariant === false ? [] : [{}]
   }
 
   const slots: VariantSlot[] = declared.map((variant) => ({ variant: variantNameOf(variant), label: labelOf(variant) }))

@@ -95,6 +95,14 @@ describe('the slots a classification store key is offered as', () => {
     ])
   })
 
+  it('offers no slot at all where a key declines the unqualified value and names no variant', () => {
+    // the only slot left would address the value the key refuses to hold, so a column on it is always empty
+    expect(variantSlotsOf({ variants: [], defaultVariant: false })).toEqual([])
+    expect(variantSlotsOf({ variants: [{ label: 'Nameless' }], defaultVariant: false })).toEqual([])
+    // and a key that simply declares nothing keeps its single column, as it is stored today
+    expect(variantSlotsOf({ defaultVariant: null })).toEqual([{}])
+  })
+
   it('leaves the default slot out where the key declines the unqualified value', () => {
     expect(variantSlotsOf({ variants: [{ name: 'Metric' }], defaultVariant: false })).toEqual([
       { variant: 'Metric', label: 'Metric' }
@@ -179,6 +187,12 @@ describe('the preview value of a variant column', () => {
     expect(identityOfColumn('Metric')).toBe(identityOfEntry('technicalAttributes.Test Variants#Metric'))
     expect(identityOfColumn('Imperial')).toBe(identityOfEntry('technicalAttributes.Test Variants#Imperial'))
     expect(identityOfColumn('Metric')).not.toBe(identityOfColumn('Imperial'))
+  })
+
+  it('reads the variant after the last separator, so a key name carrying one is not split through', () => {
+    // the backend builds `<field>.<keyName>#<variant>`, so a `#` in the key name precedes the real separator
+    expect(identityOfColumn('Metric')).toBe(identityOfEntry('technicalAttributes.A#B#Metric'))
+    expect(identityOfColumn('Metric')).not.toBe(identityOfEntry('technicalAttributes.A#B#Imperial'))
   })
 
   it('is the unqualified entry for the default slot and for a column naming no slot', () => {
