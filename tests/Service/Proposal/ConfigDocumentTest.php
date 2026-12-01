@@ -18,10 +18,13 @@ use Codeception\Test\Unit;
 use InvalidArgumentException;
 use Pimcore\Bundle\DataHubBundle\Proposal\ConfigDocument;
 use Pimcore\Bundle\DataHubBundle\Proposal\ConfigProposalPolicyInterface;
+use Pimcore\Bundle\DataHubBundle\Proposal\PerEntityMergeInterface;
 use function sprintf;
 
 class ConfigDocumentTest extends Unit
 {
+    private const string DAILY_FEED = self::DAILY_FEED;
+
     public function testReadableDropsBookkeepingAndWithheldPaths(): void
     {
         $readable = ConfigDocument::readable([
@@ -70,7 +73,7 @@ class ConfigDocumentTest extends Unit
     public function testASectionSentEmptyOrAsNullKeepsWhatIsStored(): void
     {
         $stored = [
-            'general' => ['name' => 'feed', 'description' => 'Daily feed', 'group' => 'a', 'active' => true],
+            'general' => ['name' => 'feed', 'description' => self::DAILY_FEED, 'group' => 'a', 'active' => true],
             'workspaces' => ['object' => [['cpath' => '/a']]],
         ];
 
@@ -80,7 +83,7 @@ class ConfigDocumentTest extends Unit
 
     public function testANullForAKeyNothingStoresAddsNoKey(): void
     {
-        $stored = ['general' => ['name' => 'feed', 'description' => 'Daily feed']];
+        $stored = ['general' => ['name' => 'feed', 'description' => self::DAILY_FEED]];
 
         $this->assertSame($stored, ConfigDocument::fold($stored, ['general' => ['unknownKey' => null]]));
     }
@@ -88,11 +91,67 @@ class ConfigDocumentTest extends Unit
     public function testANullForAStoredKeyStillClearsIt(): void
     {
         $state = ConfigDocument::fold(
-            ['general' => ['name' => 'feed', 'description' => 'Daily feed']],
+            ['general' => ['name' => 'feed', 'description' => self::DAILY_FEED]],
             ['general' => ['description' => null]],
         );
 
         $this->assertSame(['name' => 'feed', 'description' => null], $state['general']);
+    }
+
+    public function testANullDeeperDownForAKeyNothingStoresAddsNoKey(): void
+    {
+        $stored = ['general' => ['name' => 'feed', 'mapping' => ['a' => 1, 'nested' => ['b' => 2]]]];
+
+        $this->assertSame($stored, ConfigDocument::fold($stored, [
+            'general' => ['mapping' => ['a' => 1, 'x' => null, 'nested' => ['b' => 2, 'y' => null]]],
+        ]));
+    }
+
+    public function testOnlyNullsNothingStoresAddNeitherAMapNorASection(): void
+    {
+        $stored = ['general' => ['name' => 'feed']];
+
+        $this->assertSame($stored, ConfigDocument::fold($stored, [
+            'general' => ['mapping' => ['x' => null]],
+            'eventsSchema' => ['events' => null, 'filter' => ['y' => null]],
+        ]));
+    }
+
+    public function testAMapReplacedWholeIsStillEmptiedByOnlyNullsItLacks(): void
+    {
+        $state = ConfigDocument::fold(
+            ['general' => ['name' => 'feed', 'mapping' => ['a' => 1]]],
+            ['general' => ['mapping' => ['x' => null]]],
+        );
+
+        $this->assertSame(['name' => 'feed', 'mapping' => []], $state['general']);
+    }
+
+    public function testANullForAStoredKeyDeeperDownStillClearsIt(): void
+    {
+        $state = ConfigDocument::fold(
+            ['general' => ['mapping' => ['a' => 1, 'b' => 2]]],
+            ['general' => ['mapping' => ['a' => null, 'b' => 2, 'x' => null]]],
+        );
+
+        $this->assertSame(['a' => null, 'b' => 2], $state['general']['mapping']);
+    }
+
+    public function testPerEntityANullForAnEntityOrKeyNothingStoresChangesNothing(): void
+    {
+        $stored = ['schema' => ['entities' => ['Car' => ['read' => true]]]];
+        $policy = $this->perEntityPolicy();
+
+        $this->assertSame($stored, ConfigDocument::fold($stored, [
+            'schema' => ['entities' => ['Bike' => null, 'Car' => ['read' => true, 'x' => null]]],
+        ], $policy));
+        // naming only an entity nothing stores keeps the stored ones rather than emptying them
+        $this->assertSame($stored, ConfigDocument::fold($stored, ['schema' => ['entities' => ['Bike' => null]]], $policy));
+        $this->assertSame([], ConfigDocument::fold(
+            ['schema' => ['entities' => ['Car' => ['read' => true]]]],
+            ['schema' => ['entities' => ['Car' => null]]],
+            $policy,
+        )['schema']['entities']);
     }
 
     public function testAnEmptySectionStillEmptiesAStoredListOrStandsInForAMissingSection(): void
@@ -359,5 +418,15 @@ class ConfigDocumentTest extends Unit
         $policy->method('withheld')->willReturn(['permissions', 'delivery.transmitter_sftp']);
 
         return $policy;
+    }
+
+    private function perEntityPolicy(): ConfigProposalPolicyInterface&PerEntityMergeInterface
+    {
+        return new class() extends RecordingConfigPolicy implements PerEntityMergeInterface {
+            public function perEntityPaths(): array
+            {
+                return ['schema.entities'];
+            }
+        };
     }
 }

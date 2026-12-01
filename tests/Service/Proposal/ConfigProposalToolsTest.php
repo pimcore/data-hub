@@ -553,6 +553,59 @@ class ConfigProposalToolsTest extends Unit
         $this->assertSame('e', $this->recorded[0][2]['subjectState']['general']['description']);
     }
 
+    public function testAProposalOfOnlyANullDeeperDownForAKeyNothingStoresChangesNothing(): void
+    {
+        $this->stored->put($this->configuration('orders', [
+            'general' => ['active' => true, 'description' => 'd'],
+            'eventsSchema' => ['events' => ['car.update' => true]],
+        ]));
+
+        $result = $this->tools($this->admin())->propose(
+            new RecordingConfigPolicy(),
+            self::TOOL,
+            'orders',
+            '{"eventsSchema": {"events": {"car.update": true, "unknownKey": null}}}',
+            null,
+        );
+
+        $this->assertStringStartsWith(self::UNCHANGED, $this->payload($result, true)['error']);
+        $this->assertSame([], $this->recorded);
+    }
+
+    public function testAProposalOfOnlyANullInASectionNothingStoresChangesNothing(): void
+    {
+        $this->stored->put($this->configuration('orders', ['general' => ['active' => true, 'description' => 'd']]));
+
+        $result = $this->tools($this->admin())
+            ->propose(new RecordingConfigPolicy(), self::TOOL, 'orders', '{"workspaces": {"unknownKey": null}}', null);
+
+        $this->assertStringStartsWith(self::UNCHANGED, $this->payload($result, true)['error']);
+        $this->assertSame([], $this->recorded);
+    }
+
+    public function testANewConfigurationLeavesANullKeyOutAndIsStillChecked(): void
+    {
+        $policy = new RecordingConfigPolicy();
+        $this->tools($this->admin())
+            ->propose($policy, self::TOOL, 'fresh', ['general' => ['description' => 'd', 'unknownKey' => null]], null);
+
+        $this->assertArrayNotHasKey('unknownKey', $policy->checked[0][0]['general']);
+        $this->assertTrue($policy->checked[0][1]);
+        $this->assertSame('d', $this->recorded[0][2]['subjectState']['general']['description']);
+        $this->assertArrayNotHasKey('unknownKey', $this->recorded[0][2]['subjectState']['general']);
+
+        $result = $this->tools($this->admin())->propose(
+            new RecordingConfigPolicy(['general.description is required.']),
+            self::TOOL,
+            'other',
+            ['general' => ['description' => null]],
+            null,
+        );
+
+        $this->assertSame('general.description is required.', $this->payload($result, true)['error']);
+        $this->assertCount(1, $this->recorded);
+    }
+
     public function testAProposalOfOnlyAnEmptySectionChangesNothing(): void
     {
         $this->stored->put($this->configuration('orders', ['general' => ['active' => true, 'description' => 'd']]));
