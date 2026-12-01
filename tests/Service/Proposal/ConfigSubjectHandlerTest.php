@@ -397,6 +397,49 @@ class ConfigSubjectHandlerTest extends Unit
         ]], $policy->checked);
     }
 
+    public function testAnActiveFlagThatIsNotABooleanIsNeverApplied(): void
+    {
+        // the runtime would serve "false" as active while the review showed it inactive
+        $this->stored->put($this->configuration('orders', ['general' => ['active' => true]]));
+
+        // the second adapter checks it itself; the reason is given once
+        foreach ([[], ['general.active must be true or false.']] as $adapterProblems) {
+            $policy = new RecordingConfigPolicy($adapterProblems);
+
+            try {
+                $this->handler($policy)->applyMerged(
+                    $this->ref(),
+                    ['general' => ['active' => 'false']],
+                    $this->user([]),
+                    MergeSaveMode::Publish,
+                );
+                $this->fail('A non-boolean general.active must not reach the save.');
+            } catch (LogicException $e) {
+                $this->assertSame(
+                    'Refusing to apply the webhook configuration "orders": general.active must be true or false.',
+                    $e->getMessage(),
+                );
+            }
+
+            $this->assertSame([], $policy->saved);
+        }
+    }
+
+    public function testAnActiveFlagStoredAsItIsIsApplied(): void
+    {
+        $this->stored->put($this->configuration('orders', ['general' => ['active' => '1', 'description' => 'old']]));
+        $policy = new RecordingConfigPolicy();
+
+        $this->handler($policy)->applyMerged(
+            $this->ref(),
+            ['general' => ['active' => '1', 'description' => 'new']],
+            $this->user([]),
+            MergeSaveMode::Publish,
+        );
+
+        $this->assertSame('1', $policy->saved[0][1]['general']['active']);
+    }
+
     public function testANewConfigurationTheAdapterRefusesIsNeverCreated(): void
     {
         $this->configurations->expects($this->never())->method('addConfiguration');
