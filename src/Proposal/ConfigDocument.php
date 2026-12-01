@@ -232,9 +232,15 @@ final class ConfigDocument
      */
     public static function activeProblems(array $state, array $stored): array
     {
-        $active = is_array($state['general'] ?? null) ? ($state['general']['active'] ?? null) : null;
-        $storedActive = is_array($stored['general'] ?? null) ? ($stored['general']['active'] ?? null) : null;
-        if ($active === null || is_bool($active) || $active === $storedActive) {
+        $general = $state['general'] ?? null;
+        if (!is_array($general) || !array_key_exists('active', $general) || is_bool($general['active'])) {
+            return [];
+        }
+
+        // an explicit null is a value too; only a key that is absent leaves the flag alone
+        $storedGeneral = $stored['general'] ?? null;
+        if (is_array($storedGeneral) && array_key_exists('active', $storedGeneral)
+            && $storedGeneral['active'] === $general['active']) {
             return [];
         }
 

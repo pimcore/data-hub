@@ -353,6 +353,7 @@ class ConfigDocumentTest extends Unit
         yield 'one' => [1];
         yield 'zero' => [0];
         yield 'a list' => [[]];
+        yield 'an explicit null' => [null];
     }
 
     public function testABooleanOrMissingActiveFlagIsAllowed(): void
@@ -366,6 +367,17 @@ class ConfigDocumentTest extends Unit
         foreach ($states as $state) {
             $this->assertSame([], ConfigDocument::activeProblems($state, ['general' => ['active' => 'on']]));
         }
+    }
+
+    public function testAnActiveFlagStoredAsNullStaysAllowedOnlyAsNull(): void
+    {
+        $stored = ['general' => ['active' => null]];
+
+        $this->assertSame([], ConfigDocument::activeProblems(['general' => ['active' => null]], $stored));
+        $this->assertSame(
+            [self::ACTIVE_PROBLEM],
+            ConfigDocument::activeProblems(['general' => ['active' => null]], ['general' => []]),
+        );
     }
 
     public function testAnActiveFlagStoredAsItIsStaysAllowed(): void
