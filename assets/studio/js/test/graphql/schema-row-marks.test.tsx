@@ -64,7 +64,12 @@ vi.mock('@pimcore/studio-ui-bundle/components', () => {
       <div>{ items.map((item) => <div key={ item.key }>{ item.info }{ item.children }</div>) }</div>
     ),
     Modal: ({ open }: { open: boolean }) => open ? <div data-testid="add-modal" /> : null,
-    Select: () => null,
+    // the class picker's contents: the modal above does not render them
+    Button: () => null,
+    Checkbox: () => null,
+    NoContent: () => null,
+    SearchInput: () => null,
+    Text: () => null,
     OperationalGrid
   }
 })
