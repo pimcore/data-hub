@@ -26,8 +26,10 @@ final class AssetTypeFieldsEvent extends Event
 {
     /**
      * @param array<string, mixed> $fields the fields the type has so far, keyed by field name
-     * @param Configuration|null $configuration the endpoint the schema is built for, null outside of an endpoint request
-     * @param Service $graphQlService builds the shared types, e.g. `buildGeneralType('anytarget')` for the union of the elements the endpoint exposes
+     * @param Configuration|null $configuration the endpoint the schema is built for, null outside of an endpoint
+     *                                          request
+     * @param Service $graphQlService builds the shared types, e.g. `buildGeneralType('anytarget')` for the union
+     *                                of the elements the endpoint exposes
      */
     public function __construct(
         private array $fields,
@@ -50,7 +52,8 @@ final class AssetTypeFieldsEvent extends Event
     }
 
     /**
-     * @param array<string, mixed>|Type $field a webonyx field definition: a type, or an array with `type`, `args`, `resolve`, ...
+     * @param array<string, mixed>|Type $field a webonyx field definition: a type, or an array with `type`, `args`,
+     *                                         `resolve`, ...
      *
      * @throws \InvalidArgumentException when the type already has a field of that name; check hasField() first
      */

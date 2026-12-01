@@ -87,13 +87,17 @@ class AssetTypeFieldsEventTest extends Unit
         $this->assertArrayHasKey('extraField', $fields);
         $this->assertSame('String', (string) $fields['extraField']->getType());
         $this->assertSame('language', $fields['extraField']->args[0]->name);
-        $this->assertSame($coreFieldNames, array_values(array_diff(array_keys($fields), ['extraField'])), 'core fields stay untouched');
+        $this->assertSame(
+            $coreFieldNames,
+            array_values(array_diff(array_keys($fields), ['extraField'])),
+            'core fields stay untouched'
+        );
     }
 
     public function testListenerCannotReplaceACoreField(): void
     {
-        $this->listen(static function (AssetTypeFieldsEvent $event): void {
-            self::assertTrue($event->hasField('metadata'));
+        $this->listen(function (AssetTypeFieldsEvent $event): void {
+            $this->assertTrue($event->hasField('metadata'));
             $event->addField('metadata', Type::string());
         });
 
