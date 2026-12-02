@@ -20,7 +20,7 @@ use function array_values;
 use function class_exists;
 use Codeception\Test\Unit;
 use function in_array;
-use Mcp\Capability\Attribute\McpTool;
+use Mcp\Server\Capability\Attribute\McpTool;
 use Pimcore\Bundle\StudioBackendBundle\DependencyInjection\CompilerPass\McpToolPass;
 use Pimcore\Bundle\StudioBackendBundle\Mcp\Registry\McpToolRegistry;
 use ReflectionClass;

@@ -26,10 +26,11 @@ import {
   removeObjectBricksNodes
 } from './class-attributes-tree-helpers'
 import { isBrickFetchPending, toClassLayoutLoadError, type ClassLayoutLoadError } from './class-layout-load-error'
+import { buildAttributeTreeItem } from './attribute-container'
 import {
-  buildBrickAttribute,
-  buildBrickColumnTitle,
+  createBrickColumnFactory,
   getAmbiguousBrickKeys,
+  type BrickColumn,
   type ObjectBricksFieldInfo
 } from './brick-container-helpers'
 
@@ -95,46 +96,18 @@ export const useClassAttributesTree = ({
   const { layouts: brickLayouts, isLoading: brickLayoutsLoading, loadErrors: brickLoadErrors } = useObjectBrickLayouts(allBrickKeys)
 
   const classAttributesTree = useMemo(() => {
-    const buildItemCallback = (brickKey?: string, containerName?: string) => (
+    const buildItemCallback = (brickColumn?: (brickFieldName: string) => BrickColumn) => (
       { fieldDefinition, initialTreeItem }: { fieldDefinition: any, initialTreeItem: any }
     ): any => {
       const dynType = fieldDefinitionRegistry.getDynamicType(fieldDefinition.fieldtype as string, false)
-      const isFieldDefinition = dynType instanceof DynamicTypeFieldDefinitionDataAbstract
 
-      const { icon: _icon, ...restTreeItem } = initialTreeItem
-
-      const label = fieldDefinition.title ?? fieldDefinition.name
-
-      if (!isNil(brickKey) && !isNil(containerName) && isFieldDefinition) {
-        const attributeKey = buildBrickAttribute(brickKey, fieldDefinition.name as string, containerName, ambiguousBrickKeys)
-        const title = buildBrickColumnTitle(label as string, brickKey, fieldDefinition.name as string, containerName, ambiguousBrickKeys)
-
-        return {
-          ...restTreeItem,
-          title,
-          className: 'ant-tree-node--has-drag-and-drop',
-          icon: initialTreeItem.icon,
-          dataType: fieldDefinition.fieldtype,
-          attribute: attributeKey,
-          iconProps: dynType?.getIcon() ?? { value: 'info' },
-          isFieldDefinition: true
-        }
-      }
-
-      const title = isFieldDefinition
-        ? `${label} (${fieldDefinition.name})`
-        : initialTreeItem.title
-
-      return {
-        ...restTreeItem,
-        title,
-        className: isFieldDefinition ? 'ant-tree-node--has-drag-and-drop' : undefined,
-        icon: initialTreeItem.icon,
-        dataType: fieldDefinition.fieldtype,
-        attribute: fieldDefinition.name,
+      return buildAttributeTreeItem({
+        fieldDefinition,
+        initialTreeItem,
+        isDataField: dynType instanceof DynamicTypeFieldDefinitionDataAbstract,
         iconProps: dynType?.getIcon() ?? { value: 'info' },
-        isFieldDefinition
-      }
+        brickColumn: brickColumn?.(fieldDefinition.name as string)
+      })
     }
 
     const buildDataObjectColumns = (): TreeNode['children'] => {
@@ -167,7 +140,7 @@ export const useClassAttributesTree = ({
       const brickTree = buildTree({
         structure,
         fieldDefinitions,
-        itemCallback: buildItemCallback(brickKey, containerName)
+        itemCallback: buildItemCallback(createBrickColumnFactory(brickKey, containerName, brickLayout, ambiguousBrickKeys))
       })
 
       return [{
