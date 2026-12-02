@@ -12,12 +12,19 @@
 
 namespace Pimcore\Bundle\DataHubBundle\GraphQL\AssetType;
 
+use GraphQL\Type\Definition\FieldDefinition;
 use GraphQL\Type\Definition\ObjectType;
 use GraphQL\Type\Definition\Type;
+use GraphQL\Type\Definition\UnresolvedFieldDefinition;
+use Pimcore\Bundle\DataHubBundle\Configuration;
+use Pimcore\Bundle\DataHubBundle\Event\GraphQL\AssetTypeEvents;
+use Pimcore\Bundle\DataHubBundle\Event\GraphQL\Model\AssetTypeFieldsEvent;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Resolver;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Service;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Traits\ServiceTrait;
 use Pimcore\Bundle\DataHubBundle\GraphQL\TypeInterface\Element;
+use Pimcore\Bundle\DataHubBundle\PimcoreDataHubBundle;
+use Pimcore\Cache\RuntimeCache;
 
 /**
  * @internal
@@ -30,6 +37,18 @@ final class AssetType extends ObjectType
      * @var string
      */
     protected $fieldname;
+
+    /**
+     * @var array<string, mixed> the fields of the type itself, before the listeners of the fields event
+     */
+    private array $coreFields = [];
+
+    /**
+     * @var array<string, FieldDefinition>|null the fields as resolved for $endpointFieldsFor
+     */
+    private ?array $endpointFields = null;
+
+    private ?Configuration $endpointFieldsFor = null;
 
     /**
      * @param array $config
@@ -93,7 +112,7 @@ final class AssetType extends ObjectType
             'defaultValue' => [2],
         ];
 
-        $config['fields'] = [
+        $fields = [
             'creationDate' => [
                 'type' => Type::string(),
                 'resolve' => [$resolver, 'resolveCreationDate'],
@@ -226,6 +245,80 @@ final class AssetType extends ObjectType
                 'resolve' => [$elementResolver, 'resolveSiblings'],
             ],
         ];
+
+        // The fields of the endpoint are resolved by getFields() when the schema is used, not here: the type is built
+        // whenever a service needs it, which can be while the container is booting and before an endpoint request
+        // has set its context.
+        $this->coreFields = $fields;
+        $config['fields'] = $fields;
+    }
+
+    /**
+     * The type is one instance per process, shared by the schemas of all endpoints, and the listeners of the
+     * fields event add fields per endpoint. webonyx would resolve the fields once and keep them, so the first
+     * endpoint of a long-running process would decide the fields of every later one. The fields are therefore kept
+     * for the configuration of the endpoint they were resolved for and resolved again for another one.
+     *
+     * @return array<string, FieldDefinition>
+     */
+    public function getFields(): array
+    {
+        $configuration = $this->currentConfiguration();
+
+        if ($this->endpointFields === null || $this->endpointFieldsFor !== $configuration) {
+            $fields = FieldDefinition::defineFieldMap(
+                $this,
+                $this->dispatchFieldsEvent($this->coreFields, $configuration)
+            );
+            foreach ($fields as $name => $field) {
+                if ($field instanceof UnresolvedFieldDefinition) {
+                    $fields[$name] = $field->resolve();
+                }
+            }
+
+            $this->endpointFields = $fields;
+            $this->endpointFieldsFor = $configuration;
+        }
+
+        return $this->endpointFields;
+    }
+
+    public function findField(string $name): ?FieldDefinition
+    {
+        return $this->getFields()[$name] ?? null;
+    }
+
+    public function hasField(string $name): bool
+    {
+        return isset($this->getFields()[$name]);
+    }
+
+    /**
+     * Lets listeners add fields to the type, e.g. bundles that expose their own asset data.
+     *
+     * @param array<string, mixed> $fields
+     *
+     * @return array<string, mixed>
+     */
+    private function dispatchFieldsEvent(array $fields, ?Configuration $configuration): array
+    {
+        $event = new AssetTypeFieldsEvent($fields, $configuration, $this->getGraphQlService());
+        \Pimcore::getContainer()->get('event_dispatcher')->dispatch($event, AssetTypeEvents::FIELDS);
+
+        return $event->getFields();
+    }
+
+    /**
+     * The configuration of the endpoint that is being served, null outside of an endpoint request.
+     */
+    private function currentConfiguration(): ?Configuration
+    {
+        $context = RuntimeCache::isRegistered(PimcoreDataHubBundle::RUNTIME_CONTEXT_KEY)
+            ? RuntimeCache::get(PimcoreDataHubBundle::RUNTIME_CONTEXT_KEY)
+            : null;
+        $configuration = $context['configuration'] ?? null;
+
+        return $configuration instanceof Configuration ? $configuration : null;
     }
 
     public function getFieldname(): string
