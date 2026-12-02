@@ -159,6 +159,64 @@ class AssetTypeFieldsEventTest extends Unit
         $this->assertSame([$configuration], $received, 'dispatched once, with the endpoint that is known by then');
     }
 
+    public function testEachEndpointGetsItsOwnFieldsFromTheSharedTypeInstance(): void
+    {
+        $this->listen(static function (AssetTypeFieldsEvent $event): void {
+            if ($event->getConfiguration()?->getName() === 'endpoint-with-extra') {
+                $event->addField('extraField', Type::string());
+            }
+        });
+
+        // one instance serves the schemas of all endpoints, like the factory's registry does in a long-running process
+        $type = $this->buildType();
+        $withExtra = $this->configuration('endpoint-with-extra');
+        $without = $this->configuration('endpoint-without-extra');
+
+        $this->serve($withExtra);
+        $this->assertArrayHasKey('extraField', $type->getFields());
+        $this->assertTrue($type->hasField('extraField'));
+        $this->assertSame('extraField', $type->getField('extraField')->getName());
+
+        $this->serve($without);
+        $this->assertArrayNotHasKey('extraField', $type->getFields(), 'the first endpoint does not decide');
+        $this->assertFalse($type->hasField('extraField'));
+        $this->assertNull($type->findField('extraField'));
+        $this->assertNotContains('extraField', $type->getFieldNames());
+        $this->assertContains('metadata', $type->getFieldNames());
+
+        $this->serve($withExtra);
+        $this->assertArrayHasKey('extraField', $type->getFields());
+    }
+
+    public function testFieldsOfAnEndpointAreResolvedOnceWhileItIsServed(): void
+    {
+        $calls = 0;
+        $this->listen(static function () use (&$calls): void {
+            ++$calls;
+        });
+
+        $type = $this->buildType();
+        $this->serve($this->configuration('endpoint-a'));
+        $type->getFields();
+        $type->findField('metadata');
+        $type->hasField('metadata');
+
+        $this->assertSame(1, $calls);
+    }
+
+    private function configuration(string $name): Configuration
+    {
+        return new Configuration('graphql', '/1', $name);
+    }
+
+    private function serve(Configuration $configuration): void
+    {
+        RuntimeCache::set(
+            PimcoreDataHubBundle::RUNTIME_CONTEXT_KEY,
+            ['clientname' => $configuration->getName(), 'configuration' => $configuration]
+        );
+    }
+
     private function buildType(): AssetType
     {
         // built directly: the factory keeps one instance per process, which would hide listeners added later

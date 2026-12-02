@@ -130,8 +130,9 @@ query {
 Bundles and projects can add their own fields to the GraphQL `asset` type, for example to expose typed asset data
 instead of generic lists. Listen to `Pimcore\Bundle\DataHubBundle\Event\GraphQL\AssetTypeEvents::FIELDS`; the event
 (`AssetTypeFieldsEvent`) holds the core fields, takes new ones with `addField()` and tells which endpoint is being
-built (`getConfiguration()`, `null` outside an endpoint request). Core fields cannot be replaced: `addField()` throws
-for a name that is already taken, so check `hasField()` first.
+built (`getConfiguration()`, `null` outside an endpoint request). The event is dispatched once for every endpoint that
+is served, also in a long-running process that serves several endpoints. Core fields cannot be replaced: `addField()`
+throws for a name that is already taken, so check `hasField()` first.
 
 To let every endpoint decide on its own whether the fields are exposed, register a
 [special entity](../01_Configuration/04_Custom_Permissions.md) and add the fields only if the endpoint enables it.
