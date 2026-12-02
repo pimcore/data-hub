@@ -53,6 +53,8 @@ class GraphQlConfigToolsTest extends Unit
 
     private const string NAME = 'shop';
 
+    private const string UNCHANGED = 'This leaves the GraphQL configuration "shop" exactly as it is';
+
     private InMemoryStoredConfigurations $stored;
 
     /** @var list<array<string, mixed>> */
@@ -176,6 +178,65 @@ class GraphQlConfigToolsTest extends Unit
 
         $this->assertStringStartsWith(
             'security cannot be proposed. The security settings hold the API keys',
+            $this->payload($result, true)['error'],
+        );
+        $this->assertSame([], $this->recorded);
+    }
+
+    public function testTheProposeToolRefusesOnlyANullForAKeyNothingStoresAsNoChange(): void
+    {
+        // no query entities: the policy looks a class up by name in the database
+        $this->stored->put($this->configuration(self::NAME, 'graphql', [
+            'general' => ['group' => 'web', 'description' => 'old', 'active' => true],
+            'security' => ['method' => 'datahub_apikey', 'apikey' => ['secret']],
+        ]));
+
+        $result = (new ProposeGraphQlConfigTool($this->tools(), $this->policy()))
+            ->execute(self::NAME, '{"general":{"unknownKey":null}}', 'Add a key');
+
+        $this->assertStringStartsWith(
+            self::UNCHANGED,
+            $this->payload($result, true)['error'],
+        );
+        $this->assertSame([], $this->recorded);
+    }
+
+    public function testANullForAKeyNothingStoresBesideTheEntityPathsChangesNothing(): void
+    {
+        $result = $this->tools()->propose(
+            $this->entityPolicy(),
+            'propose_graphql_config',
+            self::NAME,
+            ['schema' => ['queryEntities' => ['Manufacturer' => null], 'unknownKey' => null]],
+            null,
+        );
+
+        $this->assertStringStartsWith(
+            self::UNCHANGED,
+            $this->payload($result, true)['error'],
+        );
+        $this->assertSame([], $this->recorded);
+    }
+
+    public function testANullForAKeyNothingStoresDeeperInAnEntityChangesNothing(): void
+    {
+        $this->stored->put($this->configuration(self::NAME, 'graphql', [
+            'general' => ['group' => 'web', 'description' => 'old', 'active' => true],
+            'schema' => ['queryEntities' => [
+                'Car' => ['id' => 'Car', 'columnConfig' => ['columns' => [['attributes' => ['attribute' => 'name']]]]],
+            ]],
+        ]));
+
+        $result = $this->tools()->propose(
+            $this->entityPolicy(),
+            'propose_graphql_config',
+            self::NAME,
+            ['schema' => ['queryEntities' => ['Car' => ['columnConfig' => ['unknownKey' => null]]]]],
+            null,
+        );
+
+        $this->assertStringStartsWith(
+            self::UNCHANGED,
             $this->payload($result, true)['error'],
         );
         $this->assertSame([], $this->recorded);

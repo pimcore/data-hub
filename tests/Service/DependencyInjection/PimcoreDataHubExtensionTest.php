@@ -14,7 +14,7 @@ declare(strict_types=1);
 namespace Pimcore\Bundle\DataHubBundle\DependencyInjection;
 
 use Codeception\Test\Unit;
-use Mcp\Capability\Attribute\McpTool;
+use Mcp\Server\Capability\Attribute\McpTool;
 use Pimcore\Bundle\ChangeControlBundle\Subject\SubjectHandlerInterface;
 use Pimcore\Bundle\DataHubBundle\PimcoreDataHubBundle;
 use Pimcore\Bundle\DataHubBundle\Proposal\GraphQl\GraphQlConfigPolicy;
