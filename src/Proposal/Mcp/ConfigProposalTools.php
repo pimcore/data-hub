@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Pimcore\Bundle\DataHubBundle\Proposal\Mcp;
 
+use function array_is_list;
 use function array_unique;
 use function array_values;
 use function bin2hex;
@@ -423,7 +424,7 @@ final readonly class ConfigProposalTools
     private function decode(array|string $configuration): ?array
     {
         if (is_array($configuration)) {
-            return $configuration;
+            return self::objectOrNull($configuration);
         }
 
         $decoded = json_decode($configuration, true);
@@ -435,7 +436,19 @@ final readonly class ConfigProposalTools
             }
         }
 
-        return is_array($decoded) ? $decoded : null;
+        return is_array($decoded) ? self::objectOrNull($decoded) : null;
+    }
+
+    /**
+     * A list's indexes would otherwise be reported as unknown sections; [] stays, it is {} decoded.
+     *
+     * @param array<mixed> $decoded
+     *
+     * @return array<string, mixed>|null
+     */
+    private static function objectOrNull(array $decoded): ?array
+    {
+        return $decoded !== [] && array_is_list($decoded) ? null : $decoded;
     }
 
     /**

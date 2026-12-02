@@ -56,6 +56,8 @@ class ConfigProposalToolsTest extends Unit
 
     private const string UNCHANGED = 'This leaves the webhook configuration "orders" exactly as it is';
 
+    private const string NOT_AN_OBJECT = 'The configuration must be an object, or a JSON or YAML object string.';
+
     private const string SHOP = '/shop';
 
     private const string NEWS = '/news';
@@ -340,15 +342,21 @@ class ConfigProposalToolsTest extends Unit
     }
 
     /**
-     * @return iterable<string, array{array<string, mixed>|string, string}>
+     * @return iterable<string, array{mixed, string}>
      */
     public static function refusedDocuments(): iterable
     {
-        yield 'not an object' => ['just text', 'The configuration must be an object, or a JSON or YAML object string.'];
+        yield 'not an object' => ['just text', self::NOT_AN_OBJECT];
         yield 'broken YAML' => [
             "general: [\n",
-            'The configuration must be an object, or a JSON or YAML object string.',
+            self::NOT_AN_OBJECT,
         ];
+        yield 'a JSON list' => ['[{}]', self::NOT_AN_OBJECT];
+        yield 'a YAML list' => [
+            "- general: {}\n",
+            self::NOT_AN_OBJECT,
+        ];
+        yield 'a list' => [[['general' => []]], self::NOT_AN_OBJECT];
         yield 'unknown section' => [
             ['general' => [], 'schema' => []],
             'schema is not part of a webhook configuration. Read the current document with webhook_config_get',
@@ -361,7 +369,7 @@ class ConfigProposalToolsTest extends Unit
     }
 
     /**
-     * @param array<string, mixed>|string $document
+     * @param mixed $document
      *
      * @dataProvider refusedDocuments
      */
@@ -658,6 +666,31 @@ class ConfigProposalToolsTest extends Unit
 
         $result = $this->tools($this->admin())
             ->propose(new RecordingConfigPolicy(), self::TOOL, 'orders', '{"general": {}}', null);
+
+        $this->assertStringStartsWith(self::UNCHANGED, $this->payload($result, true)['error']);
+        $this->assertSame([], $this->recorded);
+    }
+
+    /**
+     * @return iterable<string, array{mixed}>
+     */
+    public static function emptyDocuments(): iterable
+    {
+        yield 'an empty JSON list' => ['[]'];
+        yield 'an empty array' => [[]];
+    }
+
+    /**
+     * @param mixed $document
+     *
+     * @dataProvider emptyDocuments
+     */
+    public function testAnEmptyDocumentIsReadAsAnEmptyObject(array|string $document): void
+    {
+        $this->stored->put($this->configuration('orders', ['general' => ['active' => true]]));
+
+        $result = $this->tools($this->admin())
+            ->propose(new RecordingConfigPolicy(), self::TOOL, 'orders', $document, null);
 
         $this->assertStringStartsWith(self::UNCHANGED, $this->payload($result, true)['error']);
         $this->assertSame([], $this->recorded);
