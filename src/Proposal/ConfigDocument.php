@@ -176,9 +176,10 @@ final class ConfigDocument
      * The stored document with the proposal laid over it, section by section and then key by
      * key. A list replaces wholesale — half a list is not a thing a reviewer can read.
      *
-     * A section sent as null or as an empty map names no key, so it changes nothing. A decoded
-     * document cannot tell an empty map from an empty list, so the stored section decides: only
-     * a stored list is emptied by it.
+     * A section sent as null or as an empty map names no key, so it changes nothing; nor does a
+     * null for a key the stored document lacks, at any depth. A decoded document cannot tell an
+     * empty map from an empty list, so the stored section decides: only a stored list is emptied
+     * by it.
      *
      * Under a path the policy merges per entity it goes one level deeper: an entity sent
      * replaces whole, one omitted is kept, one sent as null is removed. An empty map there
@@ -205,20 +206,118 @@ final class ConfigDocument
                 continue;
             }
 
-            // laying a map over nothing yields the map, as replacing it did
-            if (!is_array($state[$section] ?? null)) {
-                $state[$section] = [];
-            }
-
-            foreach ($value as $key => $child) {
-                $state[$section][$key] = in_array($section . '.' . $key, $perEntity, true)
-                    && is_array($child) && $child !== [] && !array_is_list($child)
-                    ? self::foldEntities($state[$section][$key] ?? null, $child)
-                    : $child;
+            $entityKeys = self::entityKeys($perEntity, $section);
+            // a section naming only nulls nothing stores changes nothing, not even its own presence
+            $value = self::withoutUnstoredNulls($value, $state[$section] ?? null, $entityKeys);
+            if ($value !== null) {
+                $state[$section] = self::foldSection($state[$section] ?? null, $value, $entityKeys);
             }
         }
 
         return $state;
+    }
+
+    /**
+     * @param array<array-key, mixed> $proposed
+     * @param list<string>            $entityKeys
+     *
+     * @return array<array-key, mixed>
+     */
+    private static function foldSection(mixed $stored, array $proposed, array $entityKeys): array
+    {
+        // laying a map over nothing yields the map, as replacing it did
+        $section = is_array($stored) ? $stored : [];
+        foreach ($proposed as $key => $child) {
+            $section[$key] = in_array((string) $key, $entityKeys, true) && self::isMap($child)
+                ? self::foldEntities($section[$key] ?? null, $child)
+                : $child;
+        }
+
+        return $section;
+    }
+
+    /**
+     * The proposed map without the nulls for keys the stored one lacks, at any depth: Change
+     * Control reads such a null as no change, so a review of only that would have nothing to
+     * apply. Null when nothing is left; a stored map replaced whole is then emptied, while an
+     * entity map, an entity with nulls only at any depth, or a stored list or scalar is kept.
+     *
+     * @param array<array-key, mixed> $proposed
+     * @param list<string>            $perEntity keys of this map merged per entity
+     * @param bool                    $entities  whether this map's keys are entities
+     * @param bool                    $dropEmpty whether a map left with nothing is dropped, not emptied
+     *
+     * @return array<array-key, mixed>|null
+     */
+    private static function withoutUnstoredNulls(
+        array $proposed,
+        mixed $stored,
+        array $perEntity = [],
+        bool $entities = false,
+        bool $dropEmpty = false,
+    ): ?array {
+        $stored = is_array($stored) ? $stored : [];
+        $kept = [];
+        foreach ($proposed as $key => $value) {
+            if (self::isMap($value)) {
+                $value = self::keptMap($key, $value, $stored[$key] ?? null, $perEntity, $entities, $dropEmpty);
+                if ($value === null) {
+                    continue;
+                }
+            } elseif ($value === null && !array_key_exists($key, $stored)) {
+                continue;
+            }
+            $kept[$key] = $value;
+        }
+
+        return $kept === [] ? null : $kept;
+    }
+
+    /**
+     * One map of withoutUnstoredNulls() as kept, or null when it is dropped.
+     *
+     * @param array<array-key, mixed> $value
+     * @param list<string>            $perEntity
+     *
+     * @return array<array-key, mixed>|null
+     */
+    private static function keptMap(
+        int|string $key,
+        array $value,
+        mixed $stored,
+        array $perEntity,
+        bool $entities,
+        bool $dropEmpty,
+    ): ?array {
+        // an entity sent replaces whole only with a real change, at any depth in it
+        if ($entities && self::withoutUnstoredNulls($value, $stored, [], false, true) === null) {
+            return null;
+        }
+        $isEntityMap = in_array((string) $key, $perEntity, true);
+        $kept = self::withoutUnstoredNulls($value, $stored, [], $isEntityMap, $dropEmpty);
+        if ($kept !== null) {
+            return $kept;
+        }
+
+        // only a stored map is emptied
+        return $dropEmpty || $isEntityMap || !self::isMap($stored) ? null : [];
+    }
+
+    /**
+     * @param list<string> $perEntity
+     *
+     * @return list<string>
+     */
+    private static function entityKeys(array $perEntity, string $section): array
+    {
+        $keys = [];
+        foreach ($perEntity as $path) {
+            if (str_starts_with($path, $section . '.')) {
+                $keys[] = substr($path, strlen($section) + 1);
+            }
+        }
+
+        return $keys;
     }
 
     /**
