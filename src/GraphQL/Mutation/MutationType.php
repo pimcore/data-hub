@@ -779,7 +779,7 @@ final class MutationType extends ObjectType
                                 ];
                             }
 
-                            if (!$me->omitPermissionCheck && !WorkspaceHelper::checkPermission($object, 'delete')) {
+                            if (!$me->omitPermissionCheck && !WorkspaceHelper::checkDeletePermission($object)) {
                                 return [
                                     'success' => false,
                                     'message' => 'permission denied.',
@@ -1512,7 +1512,7 @@ final class MutationType extends ObjectType
                             ];
                         }
 
-                        if (!$omitPermissionCheck && !WorkspaceHelper::checkPermission($element, 'delete')) {
+                        if (!$omitPermissionCheck && !WorkspaceHelper::checkDeletePermission($element)) {
                             return [
                                     'success' => false,
                                     'message' => 'delete ' . $type . ' permission denied.',
@@ -1591,7 +1591,7 @@ final class MutationType extends ObjectType
                             ];
                         }
 
-                        if (!$omitPermissionCheck && !WorkspaceHelper::checkPermission($element, 'delete')) {
+                        if (!$omitPermissionCheck && !WorkspaceHelper::checkDeletePermission($element)) {
                             return [
                                 'success' => false,
                                 'message' => 'delete ' . $type . ' permission denied.',

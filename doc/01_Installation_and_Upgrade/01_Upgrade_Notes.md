@@ -5,6 +5,11 @@ description: Breaking changes and migration steps per release.
 
 # Upgrade Notes
 
+## Upgrade to 2026.3.10
+
+### GraphQL
+- The delete mutations (`delete<Class>`, `deleteAsset`, `deleteDocument` and the folder deletes) remove an element together with everything below it. They are refused when a workspace of the configuration below the element does not grant `delete`. To delete such a tree, grant `delete` on that workspace too.
+
 ## Upgrade to 2026.3.4
 
 ### GraphQL
