@@ -28,7 +28,7 @@ class DocumentType extends UnionType implements ContainerAwareInterface
     use ContainerAwareTrait;
     use ServiceTrait;
 
-    protected array $types;
+    protected $types;
 
     /**
      * @var EmailType
