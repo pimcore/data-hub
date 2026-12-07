@@ -32,6 +32,8 @@ class WorkspaceHelperPermissionTest extends Unit
 
     private const RIGHTS = ['create', 'read', 'update', 'delete'];
 
+    private const SUB_FOLDER = '/pub/hidden';
+
     private bool $wasCached = false;
 
     private mixed $previousCache = null;
@@ -53,8 +55,8 @@ class WorkspaceHelperPermissionTest extends Unit
 
     public function testMoreSpecificWorkspaceWithoutRightsWinsOverGrantingParent(): void
     {
-        $this->workspaces([10 => ['/pub', self::RIGHTS], 11 => ['/pub/hidden', []]]);
-        $hidden = $this->element(11, '/pub/hidden', $this->element(10, '/pub'));
+        $this->workspaces([10 => ['/pub', self::RIGHTS], 11 => [self::SUB_FOLDER, []]]);
+        $hidden = $this->element(11, self::SUB_FOLDER, $this->element(10, '/pub'));
         $secret = $this->element(12, '/pub/hidden/secret.txt', $hidden);
 
         foreach (self::RIGHTS as $right) {
@@ -65,8 +67,8 @@ class WorkspaceHelperPermissionTest extends Unit
 
     public function testNewElementBelowAWorkspaceWithoutRightsIsRefused(): void
     {
-        $this->workspaces([10 => ['/pub', self::RIGHTS], 11 => ['/pub/hidden', []]]);
-        $hidden = $this->element(11, '/pub/hidden', $this->element(10, '/pub'));
+        $this->workspaces([10 => ['/pub', self::RIGHTS], 11 => [self::SUB_FOLDER, []]]);
+        $hidden = $this->element(11, self::SUB_FOLDER, $this->element(10, '/pub'));
         $unsaved = $this->element(null, '/pub/hidden/new.txt', $hidden);
 
         $this->assertFalse($this->isAllowed($unsaved, 'create'));
@@ -87,11 +89,11 @@ class WorkspaceHelperPermissionTest extends Unit
 
     public function testTheOrderOfTheWorkspaceRowsDoesNotMatter(): void
     {
-        $this->workspaces([11 => ['/pub/hidden', []], 10 => ['/pub', self::RIGHTS]]);
+        $this->workspaces([11 => [self::SUB_FOLDER, []], 10 => ['/pub', self::RIGHTS]]);
         $secret = $this->element(
             12,
             '/pub/hidden/secret.txt',
-            $this->element(11, '/pub/hidden', $this->element(10, '/pub'))
+            $this->element(11, self::SUB_FOLDER, $this->element(10, '/pub'))
         );
 
         $this->assertFalse($this->isAllowed($secret, 'read'));
