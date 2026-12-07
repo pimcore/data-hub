@@ -457,11 +457,16 @@ final class QueryType
         if (!$configuration->skipPermisssionCheck()) {
             // check permissions
             $workspacesTableName = 'plugin_datahub_workspaces_object';
+            // a trailing slash on both sides makes the prefix match end at a folder boundary
+            $folderPath = 'CONCAT(TRIM(TRAILING \'/\' FROM CONCAT(' . $db->quoteIdentifier($tableName) . '.path,'
+                . $db->quoteIdentifier($tableName) . '.key)),\'/\')';
+            $folderCpath = 'CONCAT(TRIM(TRAILING \'/\' FROM ' . $db->quoteIdentifier($workspacesTableName)
+                . '.cpath),\'/\')';
             $conditionParts[] = ' (
             (
                 SELECT `read` from ' . $db->quoteIdentifier($workspacesTableName) . '
                 WHERE ' . $db->quoteIdentifier($workspacesTableName) . '.configuration = ' . $db->quote($configuration->getName()) . '
-                AND LOCATE(CONCAT(' . $db->quoteIdentifier($tableName) . '.path,' . $db->quoteIdentifier($tableName) . '.key),' . $db->quoteIdentifier($workspacesTableName) . '.cpath)=1
+                AND LOCATE(' . $folderPath . ',' . $folderCpath . ')=1
                 ORDER BY LENGTH(' . $db->quoteIdentifier($workspacesTableName) . '.cpath) DESC
                 LIMIT 1
             )=1
@@ -469,7 +474,7 @@ final class QueryType
             (
                 SELECT `read` from ' . $db->quoteIdentifier($workspacesTableName) . '
                 WHERE ' . $db->quoteIdentifier($workspacesTableName) . '.configuration = ' . $db->quote($configuration->getName()) . '
-                AND LOCATE(' . $db->quoteIdentifier($workspacesTableName) . '.cpath,CONCAT(' . $db->quoteIdentifier($tableName) . '.path,' . $db->quoteIdentifier($tableName) . '.key))=1
+                AND LOCATE(' . $folderCpath . ',' . $folderPath . ')=1
                 ORDER BY LENGTH(' . $db->quoteIdentifier($workspacesTableName) . '.cpath) DESC
                 LIMIT 1
             )=1
