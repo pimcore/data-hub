@@ -170,7 +170,7 @@ final class WorkspaceHelper
                 }
             }
         }
-        Cache::clearTags(self::getCacheTags($config));
+        self::clearLookupTables($config);
     }
 
     /**
@@ -212,7 +212,7 @@ final class WorkspaceHelper
         $db->delete(Dao::TABLE_NAME_ASSET, ['configuration' => $config->getName()]);
         $db->delete(Dao::TABLE_NAME_DATAOBJECT, ['configuration' => $config->getName()]);
 
-        Cache::clearTags(self::getCacheTags($config));
+        self::clearLookupTables($config);
     }
 
     /**
@@ -353,7 +353,7 @@ final class WorkspaceHelper
 
     private static function fetchLookupTable(string $elementType, Configuration $configuration): array
     {
-        $cacheKey = 'datahub_workspace_permissions_' . $configuration->getName() . '_' . $elementType;
+        $cacheKey = self::getLookupCacheKey($elementType, $configuration);
         if (RuntimeCache::isRegistered($cacheKey)) {
             return RuntimeCache::load($cacheKey);
         }
@@ -378,6 +378,26 @@ final class WorkspaceHelper
         Cache::save($lookupTable, $cacheKey, self::getCacheTags($configuration));
 
         return $lookupTable;
+    }
+
+    private static function getLookupCacheKey(string $elementType, Configuration $configuration): string
+    {
+        return 'datahub_workspace_permissions_' . $configuration->getName() . '_' . $elementType;
+    }
+
+    /**
+     * Drops the cached workspace rows, including the ones already read by the current process.
+     */
+    private static function clearLookupTables(Configuration $configuration): void
+    {
+        foreach ([self::MODIFY_SPACE_ASSET, self::MODIFY_SPACE_DOCUMENT, self::MODIFY_SPACE_OBJECT] as $elementType) {
+            $cacheKey = self::getLookupCacheKey($elementType, $configuration);
+            if (RuntimeCache::isRegistered($cacheKey)) {
+                RuntimeCache::getInstance()->offsetUnset($cacheKey);
+            }
+        }
+
+        Cache::clearTags(self::getCacheTags($configuration));
     }
 
     private static function getCacheTags(Configuration $configuration): array

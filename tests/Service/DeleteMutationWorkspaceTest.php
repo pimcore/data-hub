@@ -15,11 +15,15 @@ declare(strict_types=1);
 namespace Pimcore\Bundle\DataHubBundle\Tests\Service;
 
 use Codeception\Test\Unit;
+use Doctrine\DBAL\Connection;
 use GraphQL\Type\Definition\ResolveInfo;
 use Pimcore\Bundle\DataHubBundle\Configuration;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Mutation\MutationType;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Service;
 use Pimcore\Bundle\DataHubBundle\PimcoreDataHubBundle;
+use Pimcore\Bundle\DataHubBundle\WorkspaceHelper;
+use Pimcore\Cache;
+use Pimcore\Cache\Core\CoreCacheHandler;
 use Pimcore\Cache\RuntimeCache;
 use Pimcore\Model\AbstractModel;
 use Pimcore\Model\Asset;
@@ -58,6 +62,10 @@ class DeleteMutationWorkspaceTest extends Unit
 
     private ?KernelInterface $previousKernel;
 
+    private Container $container;
+
+    private ?CoreCacheHandler $previousCacheHandler;
+
     private int $previousPolicy;
 
     private array $previousDaoClasses = [];
@@ -78,6 +86,14 @@ class DeleteMutationWorkspaceTest extends Unit
         $kernel = $this->createMock(KernelInterface::class);
         $kernel->method('getContainer')->willReturn($container);
         $this->setKernel($kernel);
+        $this->container = $container;
+
+        // a persistent cache without entries
+        $cacheHandler = $this->createMock(CoreCacheHandler::class);
+        $cacheHandler->method('load')->willReturn(false);
+        $property = new ReflectionProperty(Cache::class, 'handler');
+        $this->previousCacheHandler = $property->getValue();
+        $property->setValue(null, $cacheHandler);
 
         $this->rememberCache(PimcoreDataHubBundle::RUNTIME_CONTEXT_KEY);
         $this->setSkipPermissionCheck(false);
@@ -87,6 +103,7 @@ class DeleteMutationWorkspaceTest extends Unit
     protected function tearDown(): void
     {
         $this->setKernel($this->previousKernel);
+        (new ReflectionProperty(Cache::class, 'handler'))->setValue(null, $this->previousCacheHandler);
         PimcoreDataHubBundle::setNotAllowedPolicy($this->previousPolicy);
         (new ReflectionProperty(AbstractModel::class, 'daoClassCache'))->setValue(null, $this->previousDaoClasses);
         foreach ($this->previousCache as $key => [$wasRegistered, $value]) {
@@ -230,6 +247,62 @@ class DeleteMutationWorkspaceTest extends Unit
         $this->target($type, $class)->expects($this->once())->method('delete');
 
         $this->assertTrue($this->delete($mutation, true)['success']);
+    }
+
+    /**
+     * Renaming or moving an element saves the workspaces under their new paths. A delete later in the same
+     * request has to see these, not the rows read before.
+     *
+     * @dataProvider deleteMutations
+     */
+    public function testSavedWorkspacesApplyToTheSameRequest(string $mutation, string $type, string $class): void
+    {
+        $pathBeforeRename = self::ROOT_PATH . '/old_name/sub/keep';
+        $this->workspaces($type, [self::BELOW_ID => [$pathBeforeRename, 0]]);
+        $this->database([[self::ROOT_ID, self::ROOT_PATH, 1], [self::BELOW_ID, self::BELOW_PATH, 0]]);
+        $this->target($type, $class)->expects($this->never())->method('delete');
+
+        WorkspaceHelper::saveWorkspaces($this->configuration(), []);
+
+        $this->assertFalse($this->delete($mutation)['success']);
+    }
+
+    public function testRemovedWorkspacesGrantNothingInTheSameRequest(): void
+    {
+        $this->workspaces('asset', []);
+        $this->database([]);
+        $this->target('asset', Asset\Folder::class)->expects($this->never())->method('delete');
+
+        WorkspaceHelper::deleteConfiguration($this->configuration());
+
+        $this->assertFalse($this->delete('deleteAssetFolder')['success']);
+    }
+
+    private function configuration(): Configuration
+    {
+        return new Configuration('graphql', '/', self::CONFIG_NAME);
+    }
+
+    /**
+     * The workspace rows the database returns from now on.
+     *
+     * @param list<array{int, string, int}> $rows [id, path, delete]
+     */
+    private function database(array $rows): void
+    {
+        $db = $this->createMock(Connection::class);
+        $db->method('fetchAllAssociative')->willReturn(array_map(
+            static fn (array $row): array => [
+                'cid' => $row[0],
+                'cpath' => $row[1],
+                'create' => 1,
+                'read' => 1,
+                'update' => 1,
+                'delete' => $row[2],
+            ],
+            $rows
+        ));
+        $this->container->set('doctrine.dbal.default_connection', $db);
     }
 
     /**
