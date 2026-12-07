@@ -49,7 +49,12 @@ final class PimcoreObjectType extends ObjectType
 
     protected static $skipOperators;
 
-    protected $fields;
+    /**
+     * Must match the visibility and native type of the property declared by graphql-php.
+     *
+     * @var array<string, FieldDefinition|\GraphQL\Type\Definition\UnresolvedFieldDefinition>
+     */
+    protected array $fields;
 
     /**
      * @param string $classId
@@ -231,7 +236,7 @@ final class PimcoreObjectType extends ObjectType
             }
         }
 
-        $this->fields = null;
+        unset($this->fields);
         ksort($fields);
         $this->config['fields'] = $fields;
     }
@@ -369,7 +374,7 @@ final class PimcoreObjectType extends ObjectType
      */
     public function getFields(): array
     {
-        if (null === $this->fields) {
+        if (!isset($this->fields)) {
             $fields = isset($this->config['fields']) ? $this->config['fields'] : [];
             $this->fields = FieldDefinition::defineFieldMap($this, $fields);
         }
