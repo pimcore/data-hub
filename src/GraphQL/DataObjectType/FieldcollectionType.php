@@ -29,7 +29,7 @@ class FieldcollectionType extends UnionType implements ContainerAwareInterface
     use ContainerAwareTrait;
     use ServiceTrait;
 
-    protected $types;
+    protected array $types;
 
     /**
      * @param array $config
