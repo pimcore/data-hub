@@ -316,21 +316,17 @@ final class WorkspaceHelper
         }
 
         $lookupTable = self::fetchLookupTable($elementType, $configuration);
-        foreach ($parentIds as $parentId) {
-            if (isset($lookupTable[$parentId]) && $lookupTable[$parentId][$type] === 1) {
-                return true;
-            }
+        $workspace = self::findMostSpecificWorkspace($lookupTable, $parentIds);
+        if ($workspace !== null && $workspace[$type] === 1) {
+            return true;
         }
 
+        // the parent folders of a readable workspace are readable
         if ($type === 'read') {
-            $path = $element->getRealFullPath() . '/';
-            $path = str_replace('_', '\\_', $path);
-            if ($element->getId() === 1) {
-                $path = '/';
-            }
+            $path = rtrim($element->getRealFullPath(), '/') . '/';
 
             foreach ($lookupTable as $row) {
-                if (strpos($row['cpath'], $path) === 0 && $row[$type] == 1) {
+                if (str_starts_with($row['cpath'], $path) && $row[$type] == 1) {
                     return true;
                 }
             }
@@ -381,6 +377,20 @@ final class WorkspaceHelper
         }
 
         return ' ((CASE' . $parentCases . ' END)=1 OR (CASE' . $childCases . ' END)=1)';
+    }
+
+    /**
+     * Of the workspaces on the given element ids the one with the longest path, it alone decides each right.
+     *
+     * @param array<int, array<string, mixed>> $lookupTable
+     * @param int[] $elementIds
+     */
+    private static function findMostSpecificWorkspace(array $lookupTable, array $elementIds): ?array
+    {
+        $workspaces = array_intersect_key($lookupTable, array_flip($elementIds));
+        usort($workspaces, static fn (array $a, array $b): int => strlen($b['cpath']) <=> strlen($a['cpath']));
+
+        return $workspaces[0] ?? null;
     }
 
     private static function fetchLookupTable(string $elementType, Configuration $configuration): array

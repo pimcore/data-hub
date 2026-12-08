@@ -31,6 +31,11 @@ document create or update is cleared without failing the mutation). Projects tha
 relied on the denial being ignored see elements disappear. A listener still cannot grant access that the workspaces
 deny.
 
+## Upgrade to 2026.3.10
+
+### GraphQL
+- Single-element queries (by id or path, folders, relations) and mutations now follow the most specific workspace of the configuration, like the listings: of the workspaces on an element and its parent folders, the one with the longest path decides each right. A workspace row is complete, settings that are not checked in it are not inherited from a parent workspace. Configurations with a more specific workspace that only checks some rights need the other rights checked there too, if they are intended.
+
 ## Upgrade to 2026.3.4
 
 ### GraphQL
