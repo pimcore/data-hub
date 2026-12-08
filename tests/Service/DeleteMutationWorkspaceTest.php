@@ -209,6 +209,18 @@ class DeleteMutationWorkspaceTest extends Unit
     /**
      * @dataProvider deleteMutations
      */
+    public function testOwnWorkspaceWithoutDeleteKeepsTheElement(string $mutation, string $type, string $class): void
+    {
+        $this->workspaces($type, [self::TARGET_ID => [self::TARGET_PATH, 0]]);
+        $element = $this->target($type, $class);
+        $element->expects($this->never())->method('delete');
+
+        $this->assertFalse($this->delete($mutation)['success']);
+    }
+
+    /**
+     * @dataProvider deleteMutations
+     */
     public function testExceptionPolicyReportsTheDeniedElement(string $mutation, string $type, string $class): void
     {
         PimcoreDataHubBundle::setNotAllowedPolicy(PimcoreDataHubBundle::NOT_ALLOWED_POLICY_EXCEPTION);
