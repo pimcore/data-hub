@@ -88,11 +88,17 @@ final readonly class ConfigDetailHydrator implements DetailHydratorInterface
             return $patch;
         }
 
-        // the surface is read-only, so a patch can only name a section the tree already has;
-        // anything else is a rendering artefact and never becomes a stored leaf
+        // a patch can name a section the tree has, or one a proposal may carry: a refine can add
+        // what the pending proposal lacks; anything else is a rendering artefact, never a stored leaf
+        $proposable = $this->policy->proposable();
+
         return array_filter(
             $patch,
-            static fn (int|string $address): bool => array_key_exists(LeafPath::split((string) $address)[0], $proposed),
+            static function (int|string $address) use ($proposed, $proposable): bool {
+                $section = LeafPath::split((string) $address)[0];
+
+                return array_key_exists($section, $proposed) || in_array($section, $proposable, true);
+            },
             ARRAY_FILTER_USE_KEY,
         );
     }

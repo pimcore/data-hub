@@ -22,6 +22,8 @@ use Pimcore\Bundle\DataHubBundle\Proposal\ChangeControl\ConfigDetailHydrator;
 use Pimcore\Bundle\DataHubBundle\Proposal\ChangeControl\ConfigStateShape;
 use Pimcore\Bundle\DataHubBundle\Proposal\ConfigDocument;
 use Pimcore\Bundle\DataHubBundle\Proposal\ConfigProposalPolicyInterface;
+use Pimcore\Bundle\DataHubBundle\Proposal\GraphQl\GraphQlConfigPolicy;
+use ReflectionClass;
 use Symfony\Component\Uid\Uuid;
 
 /**
@@ -137,16 +139,56 @@ class ConfigChangeControlTest extends Unit
         $this->assertSame($patch, $this->hydrator()->dehydrate($this->ref(), $patch, []));
     }
 
-    public function testAChangeDehydratesOnlyToSectionsTheProposalHas(): void
+    public function testAChangeDehydratesOnlyToSectionsItHasOrTheAdapterKnows(): void
     {
         $this->assertSame(
-            ['general.active' => false],
+            ['general.active' => false, 'workspaces.object' => [], 'legacy.kept' => true],
             $this->hydrator()->dehydrate(
                 $this->ref(),
-                ['general.active' => false, 'workspaces.object' => []],
-                ['general' => ['active' => true]],
+                ['general.active' => false, 'workspaces.object' => [], 'legacy.kept' => true, 'madeUp.key' => true],
+                ['general' => ['active' => true], 'legacy' => ['kept' => false]],
             ),
         );
+    }
+
+    public function testARefineAddsASectionTheNewGraphQlProposalDoesNotHave(): void
+    {
+        $pending = [
+            'general' => ['active' => false, 'path' => ''],
+            'schema' => ['queryEntities' => []],
+            ConfigDocument::CREATE_MARKER => true,
+        ];
+        $refined = $pending + ['workspaces' => ['object' => [['cpath' => '/products', 'read' => true]]]];
+
+        $this->assertSame($refined, $this->graphQlHydrator()->dehydrate($this->ref(), $refined, $pending));
+    }
+
+    public function testARefineNeverAddsAnUnknownOrWithheldSection(): void
+    {
+        $patch = [
+            'workspaces' => ['object' => []],
+            'security' => ['method' => 'none'],
+            'permissions' => ['user' => []],
+            'permissions.role' => [],
+            'madeUp' => ['key' => true],
+        ];
+
+        $this->assertSame(
+            ['workspaces' => ['object' => []]],
+            $this->graphQlHydrator()->dehydrate($this->ref(), $patch, ['general' => ['active' => false]]),
+        );
+    }
+
+    public function testASectionARefineAddsNeverCarriesAWithheldLeaf(): void
+    {
+        $hydrator = new ConfigDetailHydrator(new RecordingConfigPolicy(withheld: ['workspaces.token']));
+        $tree = ['general' => ['active' => false]];
+
+        $this->assertSame(
+            [],
+            $hydrator->dehydrate($this->ref(), ['workspaces' => ['object' => [], 'token' => 'x']], $tree),
+        );
+        $this->assertSame([], $hydrator->dehydrate($this->ref(), ['workspaces.token' => 'x'], $tree));
     }
 
     public function testAnAmendmentOfAWithheldPathIsNeverStored(): void
@@ -228,7 +270,17 @@ class ConfigChangeControlTest extends Unit
             'workspaces' => ['workspaces'],
         ]);
 
+        $policy->method('proposable')->willReturn(['general', 'eventsSchema', 'workspaces']);
+
         return new ConfigDetailHydrator($policy);
+    }
+
+    private function graphQlHydrator(): ConfigDetailHydrator
+    {
+        // dehydrate only asks for the section lists, so the policy needs none of its services
+        return new ConfigDetailHydrator(
+            (new ReflectionClass(GraphQlConfigPolicy::class))->newInstanceWithoutConstructor(),
+        );
     }
 
     private function ref(): SubjectRef
