@@ -160,8 +160,13 @@ final class WorkspaceHelper
      *
      * @throws \Exception
      */
-    public static function updateWorkspaceRows(string $spaceType, int $elementId, string $oldPath, ?string $newPath, array $configurations): void
-    {
+    public static function updateWorkspaceRows(
+        string $spaceType,
+        int $elementId,
+        string $oldPath,
+        ?string $newPath,
+        array $configurations
+    ): void {
         $table = match ($spaceType) {
             self::MODIFY_SPACE_OBJECT => Dao::TABLE_NAME_DATAOBJECT,
             self::MODIFY_SPACE_ASSET => Dao::TABLE_NAME_ASSET,
@@ -186,7 +191,8 @@ final class WorkspaceHelper
             );
             // only the leading folder changes, repeated segments further down stay as they are
             $affected += (int) $db->executeStatement(
-                'UPDATE ' . $table . ' SET cpath = CONCAT(:newFolder, SUBSTRING(cpath, :offset)) WHERE cpath LIKE BINARY :below',
+                'UPDATE ' . $table . ' SET cpath = CONCAT(:newFolder, SUBSTRING(cpath, :offset))'
+                . ' WHERE cpath LIKE BINARY :below',
                 [
                     'newFolder' => rtrim($newPath, '/') . '/',
                     'offset' => mb_strlen($oldFolder, 'UTF-8') + 1,
@@ -410,7 +416,9 @@ final class WorkspaceHelper
     {
         Cache::clearTags(self::getCacheTags($configuration));
         foreach (['object', 'asset', 'document'] as $elementType) {
-            RuntimeCache::getInstance()->offsetUnset('datahub_workspace_permissions_' . $configuration->getName() . '_' . $elementType);
+            RuntimeCache::getInstance()->offsetUnset(
+                'datahub_workspace_permissions_' . $configuration->getName() . '_' . $elementType
+            );
         }
     }
 

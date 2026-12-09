@@ -38,6 +38,8 @@ class WorkspaceRowsNonWritingStorageTest extends Unit
 {
     private const CONFIG_NAME = 'workspace_rows_non_writing';
 
+    private const CHILD = '/keep';
+
     private mixed $originalParameter = null;
 
     /** @var Folder[] */
@@ -108,8 +110,15 @@ class WorkspaceRowsNonWritingStorageTest extends Unit
         $this->useNonWritingStorage();
 
         $folder = Folder::getById($folder->getId(), ['force' => true]);
-        $folder->setParentId($target->getId());
-        $folder->save();
+        $oldPath = $folder->getRealFullPath();
+        $db = Db::get();
+        $db->update(
+            'objects',
+            ['parentId' => $target->getId(), $db->quoteIdentifier('path') => $target->getRealFullPath() . '/'],
+            ['id' => $folder->getId()]
+        );
+        $folder = Folder::getById($folder->getId(), ['force' => true]);
+        (new DataChangeListener())->onObjectUpdate(new DataObjectEvent($folder, ['oldPath' => $oldPath]));
 
         $this->assertSame(['/rows-move-target/rows-move/keep'], $this->rowPaths());
     }
@@ -159,21 +168,21 @@ class WorkspaceRowsNonWritingStorageTest extends Unit
     /**
      * @dataProvider siblingKeys
      */
-    public function testRenameAndDeleteKeepRowsOfASiblingThatDiffersInCaseOrAccent(string $key, string $siblingKey): void
+    public function testRenameAndDeleteKeepRowsOfASiblingDifferingInCaseOrAccent(string $key, string $siblingKey): void
     {
         // element paths are case and accent sensitive, the paths of the workspace rows are not
         $folder = $this->createFolder(1, $key);
         $this->createFolder($folder->getId(), 'keep');
         $sibling = $this->createFolder(1, $siblingKey);
         $this->createFolder($sibling->getId(), 'keep');
-        $this->storeWorkspaces(['/' . $key . '/keep', '/' . $siblingKey . '/keep']);
+        $this->storeWorkspaces(['/' . $key . self::CHILD, '/' . $siblingKey . self::CHILD]);
         $this->useNonWritingStorage();
 
         $this->rename($sibling, 'rows-sibling-renamed');
-        $this->assertSame(['/' . $key . '/keep', '/rows-sibling-renamed/keep'], $this->sorted($this->rowPaths()));
+        $this->assertSame(['/' . $key . self::CHILD, '/rows-sibling-renamed/keep'], $this->sorted($this->rowPaths()));
 
         Folder::getById($sibling->getId(), ['force' => true])->delete();
-        $this->assertSame(['/' . $key . '/keep'], $this->rowPaths());
+        $this->assertSame(['/' . $key . self::CHILD], $this->rowPaths());
     }
 
     /**
@@ -214,10 +223,15 @@ class WorkspaceRowsNonWritingStorageTest extends Unit
 
     private function rename(Folder $folder, string $key): void
     {
-        // a real save: it dispatches the update event with the old path, which the listener answers
+        // the element is renamed in the database and the update event is dispatched the way Pimcore does after a
+        // path change; a real save would also run the search index subscribers, which CI has no index for
         $folder = Folder::getById($folder->getId(), ['force' => true]);
-        $folder->setKey($key);
-        $folder->save();
+        $oldPath = $folder->getRealFullPath();
+        $db = Db::get();
+        $db->update('objects', [$db->quoteIdentifier('key') => $key], ['id' => $folder->getId()]);
+        $folder = Folder::getById($folder->getId(), ['force' => true]);
+
+        (new DataChangeListener())->onObjectUpdate(new DataObjectEvent($folder, ['oldPath' => $oldPath]));
     }
 
     private function createFolderWithWorkspace(string $key, ?Folder $withWorkspace = null): Folder
@@ -226,7 +240,7 @@ class WorkspaceRowsNonWritingStorageTest extends Unit
         $this->createFolder($folder->getId(), 'keep');
 
         $workspaces = [[
-            'cpath' => $folder->getRealFullPath() . '/keep',
+            'cpath' => $folder->getRealFullPath() . self::CHILD,
             'read' => false, 'create' => false, 'update' => false, 'delete' => false, 'publish' => false,
         ]];
         if ($withWorkspace !== null) {
