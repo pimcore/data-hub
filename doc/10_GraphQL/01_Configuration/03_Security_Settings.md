@@ -59,6 +59,9 @@ Available permissions:
 * Update
 * Delete
 
+Deleting an element also deletes everything below it. A delete mutation therefore needs the `Delete` permission on
+the element, and every workspace below the element has to grant `Delete` too.
+
 
 ## Error Handling  - Configuration Values
 
