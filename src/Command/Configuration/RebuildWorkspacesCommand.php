@@ -66,7 +66,10 @@ final class RebuildWorkspacesCommand extends AbstractCommand
             $this->output->writeln("Config $configName: Processing ...");
             $workspaces = $config->getConfiguration()['workspaces'] ?? null;
             if (isset($workspaces) === true && count($workspaces) > 0) {
-                $workspaces = WorkspaceHelper::cleanupWorkspaces($workspaces);
+                $workspaces = WorkspaceHelper::cleanupWorkspaces($workspaces, $unresolved);
+                foreach ($unresolved as $path) {
+                    $this->output->writeln("<comment>Config $configName: No element for workspace path '$path', the workspace is not saved.</comment>");
+                }
                 WorkspaceHelper::saveWorkspaces($config, $workspaces);
                 $this->output->writeln("Config $configName: Workspaces saved.");
             } else {

@@ -20,6 +20,7 @@ use Pimcore\Bundle\DataHubBundle\GraphQL\Exception\NotAllowedException;
 use Pimcore\Cache;
 use Pimcore\Cache\RuntimeCache;
 use Pimcore\Db;
+use Pimcore\Db\Helper as DbHelper;
 use Pimcore\Model\DataObject\OwnerAwareFieldInterface;
 use Pimcore\Model\Element\ElementInterface;
 use Pimcore\Model\Element\Service;
@@ -38,11 +39,16 @@ final class WorkspaceHelper
     const MODIFY_TYPE_DELETE = 'delete';
 
     /**
+     * @param array<string, mixed> $workspaces
+     * @param array<int, string>|null $unresolved filled with "<type> <path>" of each configured path that no element
+     *                                            has (such a workspace is dropped)
      *
      * @return array
      */
-    public static function cleanupWorkspaces(array $workspaces)
+    public static function cleanupWorkspaces(array $workspaces, ?array &$unresolved = null)
     {
+        $unresolved = [];
+
         foreach ($workspaces as $type => &$spaces) {
             if (!is_array($spaces)) {
                 continue;
@@ -54,6 +60,7 @@ final class WorkspaceHelper
                     continue;
                 }
 
+                $unresolved[] = $type . ' ' . $space['cpath'];
                 unset($spaces[$spaceIndex]);
             }
 
@@ -136,6 +143,58 @@ final class WorkspaceHelper
         $configurationEntity->setConfiguration($configuration);
 
         return $configurationEntity;
+    }
+
+    /**
+     * Lets the workspace rows of all configurations follow an element whose path changed (or was deleted), straight
+     * in the database. They must not depend on the stored configuration: where that is not written (or not read
+     * back), it still holds the old paths.
+     *
+     * @internal
+     *
+     * @param string      $spaceType one of the MODIFY_SPACE_* constants
+     * @param string|null $newPath   the new path of the element, null when it was deleted
+     * @param Configuration[] $configurations the configurations whose permission caches are dropped afterwards
+     *
+     * @throws \Exception
+     */
+    public static function updateWorkspaceRows(string $spaceType, int $elementId, string $oldPath, ?string $newPath, array $configurations): void
+    {
+        $table = match ($spaceType) {
+            self::MODIFY_SPACE_OBJECT => Dao::TABLE_NAME_DATAOBJECT,
+            self::MODIFY_SPACE_ASSET => Dao::TABLE_NAME_ASSET,
+            self::MODIFY_SPACE_DOCUMENT => Dao::TABLE_NAME_DOCUMENT,
+            default => throw new \InvalidArgumentException('Unknown workspace type ' . $spaceType),
+        };
+
+        $db = Db::get();
+        $oldFolder = rtrim($oldPath, '/') . '/';
+        $below = DbHelper::escapeLike($oldFolder) . '%';
+
+        if ($newPath === null) {
+            $db->executeStatement(
+                'DELETE FROM ' . $table . ' WHERE cid = :cid OR cpath LIKE :below',
+                ['cid' => $elementId, 'below' => $below]
+            );
+        } else {
+            $db->executeStatement(
+                'UPDATE ' . $table . ' SET cpath = :newPath WHERE cid = :cid',
+                ['newPath' => $newPath, 'cid' => $elementId]
+            );
+            // only the leading folder changes, repeated segments further down stay as they are
+            $db->executeStatement(
+                'UPDATE ' . $table . ' SET cpath = CONCAT(:newFolder, SUBSTRING(cpath, :offset)) WHERE cpath LIKE :below',
+                [
+                    'newFolder' => rtrim($newPath, '/') . '/',
+                    'offset' => mb_strlen($oldFolder, 'UTF-8') + 1,
+                    'below' => $below,
+                ]
+            );
+        }
+
+        foreach ($configurations as $configuration) {
+            self::clearPermissionCaches($configuration);
+        }
     }
 
     /**
@@ -338,6 +397,14 @@ final class WorkspaceHelper
         Cache::save($lookupTable, $cacheKey, self::getCacheTags($configuration));
 
         return $lookupTable;
+    }
+
+    private static function clearPermissionCaches(Configuration $configuration): void
+    {
+        Cache::clearTags(self::getCacheTags($configuration));
+        foreach (['object', 'asset', 'document'] as $elementType) {
+            RuntimeCache::getInstance()->offsetUnset('datahub_workspace_permissions_' . $configuration->getName() . '_' . $elementType);
+        }
     }
 
     private static function getCacheTags(Configuration $configuration): array
