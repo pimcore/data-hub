@@ -40,8 +40,10 @@ final class WorkspaceHelper
 
     /**
      * @param array<string, mixed> $workspaces
-     * @param array<int, string>|null $unresolved filled with "<type> <path>" of each configured path that no element
-     *                                            has (such a workspace is dropped)
+     * @param array<int, array{type: string, path: string}>|null $unresolved filled with the type and the path of each
+     *                                            configured path that no element has (such a workspace is dropped)
+     *
+     * @param-out array<int, array{type: string, path: string}> $unresolved
      *
      * @return array
      */
@@ -60,7 +62,7 @@ final class WorkspaceHelper
                     continue;
                 }
 
-                $unresolved[] = $type . ' ' . $space['cpath'];
+                $unresolved[] = ['type' => (string) $type, 'path' => (string) $space['cpath']];
                 unset($spaces[$spaceIndex]);
             }
 
@@ -171,25 +173,30 @@ final class WorkspaceHelper
         $oldFolder = rtrim($oldPath, '/') . '/';
         $below = DbHelper::escapeLike($oldFolder) . '%';
 
+        // cpath is case and accent insensitive, element paths are not: the folder is matched byte-exact (LIKE)
         if ($newPath === null) {
-            $db->executeStatement(
-                'DELETE FROM ' . $table . ' WHERE cid = :cid OR cpath LIKE :below',
+            $affected = (int) $db->executeStatement(
+                'DELETE FROM ' . $table . ' WHERE cid = :cid OR cpath LIKE BINARY :below',
                 ['cid' => $elementId, 'below' => $below]
             );
         } else {
-            $db->executeStatement(
+            $affected = (int) $db->executeStatement(
                 'UPDATE ' . $table . ' SET cpath = :newPath WHERE cid = :cid',
                 ['newPath' => $newPath, 'cid' => $elementId]
             );
             // only the leading folder changes, repeated segments further down stay as they are
-            $db->executeStatement(
-                'UPDATE ' . $table . ' SET cpath = CONCAT(:newFolder, SUBSTRING(cpath, :offset)) WHERE cpath LIKE :below',
+            $affected += (int) $db->executeStatement(
+                'UPDATE ' . $table . ' SET cpath = CONCAT(:newFolder, SUBSTRING(cpath, :offset)) WHERE cpath LIKE BINARY :below',
                 [
                     'newFolder' => rtrim($newPath, '/') . '/',
                     'offset' => mb_strlen($oldFolder, 'UTF-8') + 1,
                     'below' => $below,
                 ]
             );
+        }
+
+        if ($affected === 0) {
+            return;
         }
 
         foreach ($configurations as $configuration) {

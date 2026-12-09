@@ -54,6 +54,7 @@ class WorkspaceRowsNonWritingStorageTest extends Unit
     {
         $this->setParameter($this->originalParameter);
         Configuration::getByName(self::CONFIG_NAME)?->delete();
+        Db::get()->delete('plugin_datahub_workspaces_object', ['configuration' => self::CONFIG_NAME]);
         $this->resetConfigurationCatalog();
         foreach ($this->folders as $folder) {
             Folder::getById($folder->getId(), ['force' => true])?->delete();
@@ -100,6 +101,92 @@ class WorkspaceRowsNonWritingStorageTest extends Unit
         $this->assertSame([], $this->rowPaths());
     }
 
+    public function testRowFollowsAMoveIntoAnotherParent(): void
+    {
+        $folder = $this->createFolderWithWorkspace('rows-move');
+        $target = $this->createFolder(1, 'rows-move-target');
+        $this->useNonWritingStorage();
+
+        $folder = Folder::getById($folder->getId(), ['force' => true]);
+        $folder->setParentId($target->getId());
+        $folder->save();
+
+        $this->assertSame(['/rows-move-target/rows-move/keep'], $this->rowPaths());
+    }
+
+    public function testRowIsRemovedWithARealDelete(): void
+    {
+        $folder = $this->createFolderWithWorkspace('rows-real-delete');
+        $this->useNonWritingStorage();
+
+        Folder::getById($folder->getId(), ['force' => true])->delete();
+
+        $this->assertSame([], $this->rowPaths());
+    }
+
+    public function testRowFollowsARenameWithWritingStorage(): void
+    {
+        $folder = $this->createFolderWithWorkspace('rows-writing');
+        if (!Configuration::getByName(self::CONFIG_NAME)->isWriteable()) {
+            $this->markTestSkipped('The configuration storage of this system does not write.');
+        }
+
+        $this->rename($folder, 'rows-writing-renamed');
+        $this->rename($folder, 'rows-writing-again');
+
+        $this->assertSame(['/rows-writing-again/keep'], $this->rowPaths());
+        $this->resetConfigurationCatalog();
+        $this->assertSame(
+            '/rows-writing-again/keep',
+            Configuration::getByName(self::CONFIG_NAME)->getConfiguration()['workspaces']['object'][0]['cpath']
+        );
+    }
+
+    public function testRenameKeepsRowsOfFoldersWithWildcardCharactersInTheKey(): void
+    {
+        $folder = $this->createFolder(1, 'rows_wild');
+        $this->createFolder($folder->getId(), 'keep');
+        $sibling = $this->createFolder(1, 'rowsXwild');
+        $this->createFolder($sibling->getId(), 'keep');
+        $this->storeWorkspaces(['/rows_wild/keep', '/rowsXwild/keep']);
+        $this->useNonWritingStorage();
+
+        $this->rename($folder, 'rows-wild-renamed');
+
+        $this->assertSame(['/rows-wild-renamed/keep', '/rowsXwild/keep'], $this->sorted($this->rowPaths()));
+    }
+
+    /**
+     * @dataProvider siblingKeys
+     */
+    public function testRenameAndDeleteKeepRowsOfASiblingThatDiffersInCaseOrAccent(string $key, string $siblingKey): void
+    {
+        // element paths are case and accent sensitive, the paths of the workspace rows are not
+        $folder = $this->createFolder(1, $key);
+        $this->createFolder($folder->getId(), 'keep');
+        $sibling = $this->createFolder(1, $siblingKey);
+        $this->createFolder($sibling->getId(), 'keep');
+        $this->storeWorkspaces(['/' . $key . '/keep', '/' . $siblingKey . '/keep']);
+        $this->useNonWritingStorage();
+
+        $this->rename($sibling, 'rows-sibling-renamed');
+        $this->assertSame(['/' . $key . '/keep', '/rows-sibling-renamed/keep'], $this->sorted($this->rowPaths()));
+
+        Folder::getById($sibling->getId(), ['force' => true])->delete();
+        $this->assertSame(['/' . $key . '/keep'], $this->rowPaths());
+    }
+
+    /**
+     * @return array<string, array{string, string}>
+     */
+    public static function siblingKeys(): array
+    {
+        return [
+            'case' => ['rows-case', 'Rows-Case'],
+            'accent' => ['rows-cafe', 'rows-caf' . "\u{e9}"],
+        ];
+    }
+
     public function testCleanupNamesThePathsNoElementHas(): void
     {
         $workspaces = ['object' => [['cpath' => '/rows-no-such-folder/keep', 'read' => true]], 'asset' => []];
@@ -107,7 +194,7 @@ class WorkspaceRowsNonWritingStorageTest extends Unit
         $result = WorkspaceHelper::cleanupWorkspaces($workspaces, $unresolved);
 
         $this->assertSame(['object' => [], 'asset' => []], $result);
-        $this->assertSame(['object /rows-no-such-folder/keep'], $unresolved);
+        $this->assertSame([['type' => 'object', 'path' => '/rows-no-such-folder/keep']], $unresolved);
     }
 
     public function testRebuildCommandNamesTheConfiguredPathItCannotResolve(): void
@@ -120,7 +207,7 @@ class WorkspaceRowsNonWritingStorageTest extends Unit
         $tester->execute(['--configs' => self::CONFIG_NAME]);
 
         $this->assertStringContainsString(
-            "No element for workspace path 'object /rows-rebuilt/keep'",
+            "No object for workspace path '/rows-rebuilt/keep'",
             $tester->getDisplay()
         );
     }
@@ -148,14 +235,48 @@ class WorkspaceRowsNonWritingStorageTest extends Unit
                 'read' => true, 'create' => false, 'update' => false, 'delete' => false, 'publish' => false,
             ];
         }
+        $this->saveConfiguration($workspaces);
+
+        return $folder;
+    }
+
+    /**
+     * @param string[] $paths
+     */
+    private function storeWorkspaces(array $paths): void
+    {
+        $this->saveConfiguration(array_map(
+            static fn (string $path): array => [
+                'cpath' => $path,
+                'read' => false, 'create' => false, 'update' => false, 'delete' => false, 'publish' => false,
+            ],
+            $paths
+        ));
+    }
+
+    /**
+     * @param array<int, array<string, mixed>> $workspaces
+     */
+    private function saveConfiguration(array $workspaces): void
+    {
         $configuration = new Configuration('graphql', null, self::CONFIG_NAME, [
             'general' => ['active' => false],
             'workspaces' => ['object' => $workspaces],
         ]);
         $configuration->save();
         $this->resetConfigurationCatalog();
+    }
 
-        return $folder;
+    /**
+     * @param string[] $paths
+     *
+     * @return string[]
+     */
+    private function sorted(array $paths): array
+    {
+        sort($paths, SORT_STRING);
+
+        return $paths;
     }
 
     private function createFolder(int $parentId, string $key): Folder

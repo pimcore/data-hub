@@ -132,6 +132,9 @@ final class DataChangeListener implements EventSubscriberInterface
     protected function checkConfiguration($dataType, $modificationType, $searchValue, $replaceValue, int $elementId)
     {
         $configList = Configuration::getList();
+        if ($configList === []) {
+            return;
+        }
 
         try {
             // the rows follow the element in every case, they must not depend on what the configuration storage returns
@@ -142,7 +145,7 @@ final class DataChangeListener implements EventSubscriberInterface
 
         foreach ($configList as $configurationEntity) {
             if (!$configurationEntity->isWriteable()) {
-                // nothing is stored for this configuration, saving it would rebuild the rows from outdated paths
+                // the stored configuration is not written here (its paths stay as deployed), saving it would rebuild the rows from outdated paths
                 continue;
             }
 
