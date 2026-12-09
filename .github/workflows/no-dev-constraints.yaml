@@ -1,0 +1,51 @@
+# Refuses a `dev-` constraint on a pimcore/* package when this epic branch is
+# proposed for merge into a version branch. A dev constraint that reaches a tag
+# is uninstallable for every customer, and "remember to revert" has a measured
+# failure rate: four TEMPORARY commits from two weeks earlier were still live on
+# the Classification Store epic's branches when somebody finally looked.
+#
+# TRIGGERED ONLY BY pull_request INTO A VERSION BRANCH, deliberately. Not on
+# push: the pins are legitimate while the epic is in flight, and a guard that
+# fails on every commit is a guard people switch off.
+#
+# Scoped to pimcore/* on purpose. roave/security-advisories is only ever
+# distributed as dev-latest, so a blanket "no dev constraints" check goes red
+# immediately and teaches everyone to ignore it.
+#
+# Proven in both directions before it was committed, 2026-12-09: exit 0 on all
+# four repos' current 2026.x composer.json, exit 1 on `dev-<branch>`,
+# `dev-<branch> as 2026.4.x-dev` and `2026.x-dev`, and no false positive on
+# roave. Written in python3 rather than jq because python3 is what was used to
+# test it — the thing proven is the thing that runs.
+name: No dev constraints
+
+on:
+  pull_request:
+    branches:
+      - '[0-9]+.[0-9]+'
+      - '[0-9]+.x'
+
+permissions:
+  contents: read
+
+jobs:
+  no-dev-constraints:
+    name: No dev constraint may reach a release
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check composer.json
+        run: |
+          python3 - <<'PY'
+          import json, re, sys
+          c = json.load(open("composer.json"))
+          req = {**(c.get("require") or {}), **(c.get("require-dev") or {})}
+          bad = {k: v for k, v in req.items()
+                 if k.startswith("pimcore/") and re.search(r"dev-|-dev", v)}
+          for k, v in sorted(bad.items()):
+              print(f"::error::{k} is constrained to {v!r} — a dev constraint "
+                    f"cannot reach a release. Restore the real constraint before merging.")
+          n = sum(1 for k in req if k.startswith("pimcore/"))
+          print(f"checked {len(req)} requirement(s), {n} of them pimcore/*")
+          sys.exit(1 if bad else 0)
+          PY
