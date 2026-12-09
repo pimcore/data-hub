@@ -13,6 +13,7 @@ declare(strict_types=1);
 
 namespace Pimcore\Bundle\DataHubBundle\Tests\Model;
 
+use Codeception\Test\Unit;
 use Pimcore;
 use Pimcore\Bundle\DataHubBundle\Command\Configuration\RebuildWorkspacesCommand;
 use Pimcore\Bundle\DataHubBundle\Configuration;
@@ -22,7 +23,6 @@ use Pimcore\Bundle\DataHubBundle\WorkspaceHelper;
 use Pimcore\Db;
 use Pimcore\Event\Model\DataObjectEvent;
 use Pimcore\Model\DataObject\Folder;
-use Codeception\Test\Unit;
 use ReflectionObject;
 use ReflectionProperty;
 use Symfony\Component\Console\Tester\CommandTester;
