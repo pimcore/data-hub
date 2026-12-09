@@ -20,7 +20,9 @@ use Pimcore\Bundle\DataHubBundle\Configuration;
 use Pimcore\Bundle\DataHubBundle\Configuration\Dao;
 use Pimcore\Bundle\DataHubBundle\EventListener\DataChangeListener;
 use Pimcore\Bundle\DataHubBundle\WorkspaceHelper;
+use Pimcore\Cache\RuntimeCache;
 use Pimcore\Db;
+use Pimcore\Db\Helper as DbHelper;
 use Pimcore\Event\Model\DataObjectEvent;
 use Pimcore\Model\DataObject\Folder;
 use ReflectionObject;
@@ -110,15 +112,10 @@ class WorkspaceRowsNonWritingStorageTest extends Unit
         $this->useNonWritingStorage();
 
         $folder = Folder::getById($folder->getId(), ['force' => true]);
-        $oldPath = $folder->getRealFullPath();
-        $db = Db::get();
-        $db->update(
-            'objects',
-            ['parentId' => $target->getId(), $db->quoteIdentifier('path') => $target->getRealFullPath() . '/'],
-            ['id' => $folder->getId()]
-        );
-        $folder = Folder::getById($folder->getId(), ['force' => true]);
-        (new DataChangeListener())->onObjectUpdate(new DataObjectEvent($folder, ['oldPath' => $oldPath]));
+        $this->changePath($folder, $target->getRealFullPath(), $folder->getKey(), [
+            'parentId' => $target->getId(),
+            'path' => $target->getRealFullPath() . '/',
+        ]);
 
         $this->assertSame(['/rows-move-target/rows-move/keep'], $this->rowPaths());
     }
@@ -223,14 +220,37 @@ class WorkspaceRowsNonWritingStorageTest extends Unit
 
     private function rename(Folder $folder, string $key): void
     {
-        // the element is renamed in the database and the update event is dispatched the way Pimcore does after a
-        // path change; a real save would also run the search index subscribers, which CI has no index for
         $folder = Folder::getById($folder->getId(), ['force' => true]);
-        $oldPath = $folder->getRealFullPath();
-        $db = Db::get();
-        $db->update('objects', [$db->quoteIdentifier('key') => $key], ['id' => $folder->getId()]);
-        $folder = Folder::getById($folder->getId(), ['force' => true]);
+        $this->changePath($folder, $folder->getRealPath(), $key, ['key' => $key]);
+    }
 
+    /**
+     * The element and its children are changed in the database and the update event is dispatched the way Pimcore
+     * does after a path change; a real save would also run the search index subscribers, which CI has no index for.
+     *
+     * @param array<string, mixed> $columns
+     */
+    private function changePath(Folder $folder, string $newParentPath, string $newKey, array $columns): void
+    {
+        $oldPath = $folder->getRealFullPath();
+        $newPath = rtrim($newParentPath, '/') . '/' . $newKey;
+        $db = Db::get();
+        $db->executeStatement(
+            'UPDATE objects SET `path` = CONCAT(:new, SUBSTRING(`path`, :offset)) WHERE `path` LIKE :below',
+            [
+                'new' => $newPath . '/',
+                'offset' => strlen($oldPath) + 2,
+                'below' => DbHelper::escapeLike($oldPath) . '/%',
+            ]
+        );
+        foreach ($columns as $column => $value) {
+            $columns[$db->quoteIdentifier($column)] = $value;
+            unset($columns[$column]);
+        }
+        $db->update('objects', $columns, ['id' => $folder->getId()]);
+        RuntimeCache::clear();
+
+        $folder = Folder::getById($folder->getId(), ['force' => true]);
         (new DataChangeListener())->onObjectUpdate(new DataObjectEvent($folder, ['oldPath' => $oldPath]));
     }
 
