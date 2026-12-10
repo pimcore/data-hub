@@ -8,7 +8,7 @@
  *  @license    Pimcore Open Core License (POCL)
  */
 
-import { type GridColumnConfiguration } from '@pimcore/studio-ui-bundle/api/data-object'
+import type { GridColumnConfiguration } from '@pimcore/studio-ui-bundle/api/data-object'
 
 /**
  * Persisted column shape shared across all Data Hub adapter bundles.
@@ -32,6 +32,16 @@ export interface ColumnEditorHandle<TColumns = SchemaColumn> {
   getColumns: () => TColumns[]
   /** Programmatically adds a column from the available-columns list. */
   addColumn: (column: GridColumnConfiguration) => void
+  /**
+   * Readiness probe: whether the editor has hydrated its draft against the available columns of the
+   * selected class, so the field definition types it would hand back are resolved rather than the ones
+   * the stored configuration carried.
+   *
+   * False means a submission would write a legacy field name back into `fieldtype`, so a caller which
+   * persists `getColumns()` must refuse while it is false. Optional, and an editor which does not
+   * implement it is treated as ready — the behaviour before the probe existed.
+   */
+  isHydrated?: () => boolean
 }
 
 /**
@@ -76,6 +86,19 @@ export interface AdvancedEditorColumn {
   /** Whether this column supports per-column locale selection. */
   localizable?: boolean
   locale?: string | null
+  /**
+   * Frontend-only label of the Classification Store key this column stands for, as the key picker
+   * reported it, so a freshly picked key does not read as its technical identifier while the
+   * key-group-relations lookup is in flight. Never persisted: `advancedToSchemaColumn` rebuilds every
+   * column from its five persisted members, and a stored label would never follow a renamed key.
+   */
+  keyTitle?: string
+  /**
+   * Frontend-only label of the variant this column addresses, as the key picker reported it. Never persisted:
+   * the row falls back to the declared label the key-group-relations lookup reports, then to the variant name
+   * the column itself carries.
+   */
+  variantLabel?: string
   /**
    * Frontend-only: true for columns added during the current editing session.
    * Drives the initial collapse state — only freshly added advanced columns mount

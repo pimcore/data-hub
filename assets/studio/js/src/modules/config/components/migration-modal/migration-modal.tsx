@@ -37,12 +37,19 @@ export interface MigrationModalProps {
    * Use this to provide an "Add column" / "Add field" dropdown specific to your editor.
    */
   renderToolbarLeft?: ReactNode
+  /** Optional slot rendered below the title of the split migration view (e.g. the preview mode switch). */
+  renderBelowTitle?: ReactNode
   /**
    * Called when the user clicks "Confirm Migration".
    * The consumer is responsible for reading the current state from its editor
    * (e.g. via an imperative ref) and persisting it before or after this callback.
    */
   onConfirm: () => void
+  /**
+   * Disables "Confirm Migration". Set this while the consumer cannot yet produce a correct
+   * configuration — for the column editor, while the available columns of the class have not loaded.
+   */
+  confirmDisabled?: boolean
   /**
    * Called when the user closes the modal from either the initial legacy view
    * (X button or Cancel in the initial toolbar) or from the split migration view
@@ -55,6 +62,8 @@ export interface MigrationModalProps {
    * The consumer is responsible for wiring this up with its own state / ref.
    */
   children: ReactNode
+  /** View only: the legacy configuration is shown, no migration can be started. */
+  readOnly?: boolean
 }
 
 /**
@@ -73,9 +82,12 @@ export const MigrationModal = ({
   iconName = 'settings',
   legacyConfig,
   renderToolbarLeft,
+  renderBelowTitle,
   onConfirm,
+  confirmDisabled = false,
   onClose,
-  children
+  children,
+  readOnly = false
 }: MigrationModalProps): React.JSX.Element => {
   const { t } = useTranslation()
   const [isMigrating, setIsMigrating] = useState(false)
@@ -116,19 +128,21 @@ export const MigrationModal = ({
           />
         </Flex>
 
-        <Toolbar
-          padding={ { x: 'none', y: 'small' } }
-          theme='secondary'
-        >
-          <Space size='extra-small'>
-            <Button
-              onClick={ () => { setIsMigrating(true) } }
-              type='primary'
-            >
-              { t('data-hub.migration-modal.start-migration') }
-            </Button>
-          </Space>
-        </Toolbar>
+        { !readOnly && (
+          <Toolbar
+            padding={ { x: 'none', y: 'small' } }
+            theme='secondary'
+          >
+            <Space size='extra-small'>
+              <Button
+                onClick={ () => { setIsMigrating(true) } }
+                type='primary'
+              >
+                { t('data-hub.migration-modal.start-migration') }
+              </Button>
+            </Space>
+          </Toolbar>
+        ) }
       </Modal>
     )
   }
@@ -142,6 +156,15 @@ export const MigrationModal = ({
       size="XL"
       title={ modalTitle }
     >
+      { renderBelowTitle !== undefined && (
+        <Flex
+          style={ { paddingBottom: 8 } }
+          vertical
+        >
+          { renderBelowTitle }
+        </Flex>
+      ) }
+
       <Flex
         gap="small"
         style={ { height: 'calc(80vh - 120px)', overflow: 'hidden' } }
@@ -193,6 +216,7 @@ export const MigrationModal = ({
           </Button>
 
           <Button
+            disabled={ confirmDisabled }
             onClick={ onConfirm }
             type='primary'
           >

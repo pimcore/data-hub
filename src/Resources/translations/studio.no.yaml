@@ -53,7 +53,11 @@ data-hub.schema.mutation-schema: Mutation-skjema
 data-hub.schema.generic-types: Generiske typer
 data-hub.schema.entity: Entitet
 data-hub.schema.settings: Innstillinger
-data-hub.schema.select-class: Velg klasse...
+data-hub.schema.search-classes: Søk etter klasser...
+data-hub.schema.no-classes-found: Ingen klasser funnet
+data-hub.schema.select-all: Velg alle
+data-hub.schema.deselect-all: Fjern alle valg
+data-hub.schema.selected-count: 'Valgt: {{count}}'
 data-hub.schema.query-modal-title: 'Query-skjemafelt - {{entity}}'
 data-hub.schema.mutation-modal-title: 'Mutation-skjemafelt - {{entity}}'
 data-hub.schema.class-attributes: Klasseattributter
@@ -146,3 +150,16 @@ user-management.permissions.plugin_datahub_adapter_graphql: Datahub Adapter - Gr
 user-management.permissions.plugin_datahub_permission_delete: Datahub Sletting
 user-management.permissions.plugin_datahub_permission_read: Datahub Lesing
 user-management.permissions.plugin_datahub_permission_update: Datahub Oppdatering
+data-hub.review.unavailable: Den foreslåtte konfigurasjonen kunne ikke lastes.
+data-hub.review.field.query-entity: 'Spørringsentitet {{name}}'
+data-hub.review.field.mutation-entity: 'Mutasjonsentitet {{name}}'
+data-hub.review.field.generic-type: 'Generisk type {{name}}'
+data-hub.review.outline.queries-one: '1 spørringsentitet'
+data-hub.review.outline.queries: '{{count}} spørringsentiteter'
+data-hub.review.outline.mutations-one: '1 mutasjonsentitet'
+data-hub.review.outline.mutations: '{{count}} mutasjonsentiteter'
+data-hub.review.outline.rules-one: '1 arbeidsområderegel'
+data-hub.review.outline.rules: '{{count}} arbeidsområderegler'
+change-control.review.kind-data-hub-graphql-config: 'GraphQL-konfigurasjon'
+data-hub.column-config-modal.fields-to-add.error: Feltene som kan legges til kunne ikke lastes.
+data-hub.column-config-modal.pick-classification-store-key: Velg en nøkkel

@@ -17,6 +17,7 @@ use GraphQL\Type\Definition\UnionType;
 use Pimcore\Bundle\DataHubBundle\GraphQL\ElementDescriptor;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Exception\ClientSafeException;
 use Pimcore\Bundle\DataHubBundle\GraphQL\FieldHelper\AbstractFieldHelper;
+use Pimcore\Bundle\DataHubBundle\GraphQL\PropertyType\ElementPropertyType;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Service;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Traits\ElementTagTrait;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Traits\ServiceTrait;
@@ -97,7 +98,9 @@ class Element
             $result = $element->getProperties();
         }
 
-        return $result;
+        $readable = array_filter($result, static fn (Property $property) => ElementPropertyType::isReadable($property));
+
+        return array_values($readable);
     }
 
     /**
@@ -165,7 +168,7 @@ class Element
     }
 
     public function resolveModificationDate(
-        array $value
+        array|ElementDescriptor $value
     ): ?string {
         $id = $value['id'] ?? null;
         if (!$id) {
@@ -182,7 +185,7 @@ class Element
     }
 
     public function resolveCreationDate(
-        array $value
+        array|ElementDescriptor $value
     ): ?string {
         $id = $value['id'] ?? null;
         if (!$id) {

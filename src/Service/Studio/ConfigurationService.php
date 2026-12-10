@@ -14,7 +14,7 @@ declare(strict_types=1);
 
 namespace Pimcore\Bundle\DataHubBundle\Service\Studio;
 
-use Exception;
+use JsonException;
 use Pimcore\Bundle\DataHubBundle\ConfigEvents;
 use Pimcore\Bundle\DataHubBundle\Configuration;
 use Pimcore\Bundle\DataHubBundle\Event\AdminEvents;
@@ -28,14 +28,15 @@ use Pimcore\Bundle\DataHubBundle\Hydrator\ConfigurationHydratorInterface;
 use Pimcore\Bundle\DataHubBundle\Model\SpecialEntitySetting;
 use Pimcore\Bundle\DataHubBundle\Schema\Configuration as HydratedConfiguration;
 use Pimcore\Bundle\DataHubBundle\Schema\ConfigurationDetail;
+use Pimcore\Bundle\DataHubBundle\Service\AdapterAvailabilityServiceInterface;
 use Pimcore\Bundle\DataHubBundle\Utils\Constants\PermissionConstants;
 use Pimcore\Bundle\DataHubBundle\WorkspaceHelper;
 use Pimcore\Bundle\StudioBackendBundle\Exception\Api\ElementExistsException;
 use Pimcore\Bundle\StudioBackendBundle\Exception\Api\ForbiddenException;
+use Pimcore\Bundle\StudioBackendBundle\Exception\Api\NotFoundException;
 use Pimcore\Bundle\StudioBackendBundle\Exception\Api\NotWriteableException;
 use Pimcore\Bundle\StudioBackendBundle\Exception\Api\ValidationFailedException;
 use Pimcore\Bundle\StudioBackendBundle\Security\Service\SecurityServiceInterface;
-use Symfony\Component\DependencyInjection\ParameterBag\ContainerBagInterface;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\EventDispatcher\GenericEvent;
 use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
@@ -43,6 +44,8 @@ use Symfony\Component\HttpKernel\Exception\NotFoundHttpException;
 /** @internal */
 final readonly class ConfigurationService implements ConfigurationServiceInterface
 {
+    private const array IMPORT_SECTIONS = ['general', 'workspaces', 'permissions', 'security', 'schema'];
+
     private const array REQUIRED_READ_UPDATE_PERMISSIONS = [
         PermissionConstants::PLUGIN_DATA_HUB_PERMISSION_READ,
         PermissionConstants::PLUGIN_DATA_HUB_PERMISSION_UPDATE,
@@ -55,7 +58,7 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
         private ConfigurationDehydratorInterface $configurationDehydrator,
         private Service $graphQlService,
         private SecurityServiceInterface $securityService,
-        private ContainerBagInterface $parameterBag
+        private AdapterAvailabilityServiceInterface $adapterAvailabilityService
     ) {
     }
 
@@ -67,6 +70,7 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
         foreach ($configs as $config) {
             if (
                 !$config instanceof Configuration ||
+                !$this->adapterAvailabilityService->isEnabled($config->getType()) ||
                 !$config->isAllowed(PermissionConstants::PLUGIN_DATA_HUB_PERMISSION_READ)
             ) {
                 continue;
@@ -186,7 +190,7 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
             'Cannot import configuration as configurations are not writeable.'
         );
 
-        $importData = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+        $importData = $this->decodeImportData($json);
         $this->validateUploadedConfigurationData($importData);
 
         $this->checkCreatePermission($importData['type']);
@@ -197,7 +201,7 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
             $importData['name']
         );
         $configuration->setModificationDate(time());
-        $configuration->setConfiguration($importData['configuration']);
+        $configuration->setConfiguration($importData['configuration'] ?? null);
         $configuration->save();
 
         return [
@@ -361,6 +365,8 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
             throw new NotFoundHttpException('Datahub configuration ' . $name . ' does not exist.');
         }
 
+        $this->ensureAdapterIsEnabled($configuration->getType());
+
         $this->checkConfigPermission($configuration, PermissionConstants::PLUGIN_DATA_HUB_PERMISSION_READ);
 
         return $configuration;
@@ -517,6 +523,8 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
      */
     private function checkCreatePermission(string $type): void
     {
+        $this->ensureAdapterIsEnabled($type);
+
         $this->checkUserPermission(PermissionConstants::PLUGIN_DATA_HUB_CONFIG);
         $this->checkAnyUserPermission([
             PermissionConstants::PLUGIN_DATA_HUB_ADMIN,
@@ -524,15 +532,42 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
         ]);
     }
 
-    private function isBundleInstalled(?string $type): bool
+    /**
+     * A disabled adapter type is unavailable to everyone, admins included, so it is reported the
+     * same way as a type whose bundle was never installed.
+     *
+     * @throws NotFoundException
+     */
+    private function ensureAdapterIsEnabled(string $type): void
+    {
+        if (!$this->adapterAvailabilityService->isEnabled($type)) {
+            throw new NotFoundException('Datahub adapter', $type, 'type');
+        }
+    }
+
+    /**
+     * @throws ValidationFailedException
+     */
+    private function decodeImportData(string $json): array
     {
         try {
-            $registeredBundles = $this->parameterBag->get('pimcore_data_hub');
-        } catch (Exception) {
-            return false;
+            $importData = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+        } catch (JsonException $e) {
+            throw new ValidationFailedException(
+                message: 'Uploaded file is not a valid JSON configuration.',
+                previous: $e,
+                errorKey: 'data-hub.import-config-invalid'
+            );
         }
 
-        return array_key_exists($type, $registeredBundles['supported_types']);
+        if (!is_array($importData)) {
+            throw new ValidationFailedException(
+                message: 'Uploaded file is not a valid JSON configuration.',
+                errorKey: 'data-hub.import-config-invalid'
+            );
+        }
+
+        return $importData;
     }
 
     private function validateUploadedConfigurationData(array $importData): void
@@ -547,13 +582,84 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
             );
         }
 
+        $this->validateImportFieldTypes($importData);
+
         $this->ensureConfigDoesNotExist($name);
 
-        if (!$this->isBundleInstalled($type)) {
+        if (!$this->adapterAvailabilityService->isEnabled($type)) {
             throw new ValidationFailedException(sprintf(
-                'Cannot handle type "%s". According bundle is not installed!',
+                'Cannot handle type "%s". The corresponding bundle is not installed, or the type is disabled.',
                 $type
             ));
         }
+    }
+
+    /**
+     * Checked before the values are used: wrongly typed fields would otherwise end in a TypeError (HTTP 500).
+     * Only a configuration that is present, non-empty and not an array is rejected. A missing key, null, "", 0
+     * and false keep importing as an empty configuration, because persist() rebuilds the defaults for them.
+     * A scalar path (e.g. 5) was stored as its string form before this check existed, so only an array is rejected.
+     */
+    private function validateImportFieldTypes(array $importData): void
+    {
+        $configuration = $importData['configuration'] ?? null;
+
+        if (
+            !is_string($importData['type'])
+            || !is_scalar($importData['path'])
+            || !is_string($importData['name'])
+            || !(is_array($configuration) || empty($configuration))
+        ) {
+            throw new ValidationFailedException(
+                message: 'Uploaded configuration data is invalid. '
+                    . 'Type and name must be strings, path must be a string or number, '
+                    . 'configuration must be an object.',
+                errorKey: 'data-hub.import-config-invalid'
+            );
+        }
+
+        if (is_array($configuration)) {
+            $this->validateImportSectionTypes($configuration);
+        }
+    }
+
+    /**
+     * persist() and the detail endpoint expect arrays inside the configuration; a wrongly typed section would
+     * end in a TypeError (HTTP 500) there, or be stored and break the detail endpoint afterwards.
+     * Only values that import today stay accepted, except where the stored result is unusable:
+     * - general: persist() writes into it, so only an array, null and false work (false with a PHP deprecation).
+     * - workspaces: passed to a function typed array, so only an array and null work.
+     * - permissions: stored as is and read with a default, so every empty value stays accepted.
+     * - security: stored as is, but the security check reads ['method'] from it, which throws on a string, so
+     *   "" is rejected although it imports; the other empty values read as null and stay accepted.
+     * - schema: the detail endpoint writes into it, so "", 0 and true are rejected although they import;
+     *   false is read as an empty schema and stays accepted.
+     */
+    private function validateImportSectionTypes(array $configuration): void
+    {
+        foreach (self::IMPORT_SECTIONS as $section) {
+            if (
+                array_key_exists($section, $configuration)
+                && !$this->isValidImportSection($section, $configuration[$section])
+            ) {
+                throw new ValidationFailedException(
+                    message: sprintf(
+                        'Uploaded configuration data is invalid. configuration.%s must be an object.',
+                        $section
+                    ),
+                    errorKey: 'data-hub.import-config-invalid'
+                );
+            }
+        }
+    }
+
+    private function isValidImportSection(string $section, mixed $value): bool
+    {
+        return match ($section) {
+            'general', 'schema' => is_array($value) || $value === null || $value === false,
+            'workspaces' => is_array($value) || $value === null,
+            'security' => is_array($value) || (empty($value) && !is_string($value)),
+            default => is_array($value) || empty($value),
+        };
     }
 }

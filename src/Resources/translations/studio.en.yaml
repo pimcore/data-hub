@@ -53,7 +53,11 @@ data-hub.schema.mutation-schema: Mutation Schema
 data-hub.schema.generic-types: Generic Types
 data-hub.schema.entity: Entity
 data-hub.schema.settings: Settings
-data-hub.schema.select-class: Select class...
+data-hub.schema.search-classes: Search classes...
+data-hub.schema.no-classes-found: No classes found
+data-hub.schema.select-all: Select all
+data-hub.schema.deselect-all: Deselect all
+data-hub.schema.selected-count: 'Selected: {{count}}'
 data-hub.schema.query-modal-title: 'Query Schema Fields - {{entity}}'
 data-hub.schema.mutation-modal-title: 'Mutation Schema Fields - {{entity}}'
 data-hub.schema.class-attributes: Class Attributes
@@ -65,6 +69,7 @@ data-hub.schema.available-fields: Available Fields
 data-hub.schema.drag-class-attributes-or-operators: Drag class attributes or operators here
 data-hub.schema.add-all-definitions: Add all definitions
 data-hub.schema.insert-all-definitions: Insert all definitions
+data-hub.schema.sort-by-class-layout: Sort by class layout
 data-hub.schema.data-object-columns: Data object columns
 data-hub.schema.system-columns: System columns
 data-hub.schema.system.id: ID (id)
@@ -76,6 +81,7 @@ data-hub.schema.system.modificationDate: Modification Date (modificationDate)
 data-hub.schema.system.filename: Filename (filename)
 data-hub.schema.system.classname: classname (classname)
 data-hub.schema.system.index: Indexed (index)
+data-hub.schema.system.always-included: '{{title}} - always included'
 data-hub.schema.coming-soon: '(Coming soon)'
 data-hub.schema.special.document: Document
 data-hub.schema.special.document_folder: Document Folder
@@ -153,6 +159,8 @@ data-hub.migration-modal.confirm-empty-columns-cancel: 'Cancel'
 data-hub.column-config-modal.add-column: Add Column
 data-hub.column-config-modal.add-advanced-column: Add advanced column
 data-hub.column-config-modal.fields-to-add: Fields to add
+data-hub.column-config-modal.fields-to-add.error: The fields to add could not be loaded.
+data-hub.column-config-modal.pick-classification-store-key: Pick a key
 data-hub.column-config-modal.apply: Apply changes
 data-hub.column-config-modal.discard: Discard all changes
 data-hub.column-config-modal.preview.select-object: Select preview object
@@ -160,6 +168,7 @@ data-hub.column-config-modal.preview.placeholder: Select a preview object to see
 data-hub.column-config-modal.preview.loading: Loading preview…
 data-hub.column-config-modal.preview.error: Error loading preview.
 data-hub.column-config-modal.preview.no-data: No data for this object.
+data-hub.column-config-modal.preview.no-item: No preview item available
 data-hub.column-config-modal.pipeline.title: Title
 data-hub.column-config-modal.pipeline.sourceFields: Source fields
 data-hub.column-config-modal.pipeline.sourceFields.add: Add source field
@@ -171,3 +180,14 @@ user-management.permissions.plugin_datahub_adapter_graphql: Datahub Adapter - Gr
 user-management.permissions.plugin_datahub_permission_delete: Datahub Delete
 user-management.permissions.plugin_datahub_permission_read: Datahub Read
 user-management.permissions.plugin_datahub_permission_update: Datahub Update
+data-hub.review.unavailable: The proposed configuration could not be loaded.
+data-hub.review.field.query-entity: 'Query entity {{name}}'
+data-hub.review.field.mutation-entity: 'Mutation entity {{name}}'
+data-hub.review.field.generic-type: 'Generic type {{name}}'
+data-hub.review.outline.queries-one: '1 query entity'
+data-hub.review.outline.queries: '{{count}} query entities'
+data-hub.review.outline.mutations-one: '1 mutation entity'
+data-hub.review.outline.mutations: '{{count}} mutation entities'
+data-hub.review.outline.rules-one: '1 workspace rule'
+data-hub.review.outline.rules: '{{count}} workspace rules'
+change-control.review.kind-data-hub-graphql-config: 'GraphQL configuration'
