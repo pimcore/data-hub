@@ -47,9 +47,9 @@ final class WorkspaceHelper
      *
      * @param-out array<int, array{type: string, path: string}> $unresolved
      *
-     * @return array
+     * @return array<string, mixed>
      */
-    public static function cleanupWorkspaces(array $workspaces, ?array &$unresolved = null)
+    public static function cleanupWorkspaces(array $workspaces, ?array &$unresolved = null): array
     {
         $unresolved = [];
 

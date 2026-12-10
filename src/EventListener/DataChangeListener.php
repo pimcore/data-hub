@@ -12,6 +12,7 @@
 
 namespace Pimcore\Bundle\DataHubBundle\EventListener;
 
+use Exception;
 use Pimcore\Bundle\DataHubBundle\Configuration;
 use Pimcore\Bundle\DataHubBundle\WorkspaceHelper;
 use Pimcore\Event\AssetEvents;
@@ -158,15 +159,15 @@ final class DataChangeListener implements EventSubscriberInterface
     }
 
     /**
-     * @param string      $dataType
-     * @param string      $modificationType
-     * @param string      $searchValue
-     * @param string|null $replaceValue
-     *
      * @throws ValidationException
      */
-    protected function checkConfiguration($dataType, $modificationType, $searchValue, $replaceValue, int $elementId)
-    {
+    protected function checkConfiguration(
+        string $dataType,
+        string $modificationType,
+        string $searchValue,
+        ?string $replaceValue,
+        int $elementId
+    ): void {
         $configList = Configuration::getList();
         if ($configList === []) {
             return;
@@ -175,7 +176,7 @@ final class DataChangeListener implements EventSubscriberInterface
         try {
             // the rows follow the element in every case, they must not depend on what the configuration storage returns
             WorkspaceHelper::updateWorkspaceRows($dataType, $elementId, $searchValue, $replaceValue, $configList);
-        } catch (\Throwable $e) {
+        } catch (Exception $e) {
             throw new ValidationException(sprintf('Could not modify workspace row: %s', $e->getMessage()), 0, $e);
         }
 
