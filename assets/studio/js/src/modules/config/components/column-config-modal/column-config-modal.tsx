@@ -9,69 +9,18 @@
  */
 
 import React, { useCallback, useRef, useState } from 'react'
-import { ColumnPickerPopover, Flex, IconTextButton, Modal, ModalTitle, useAlertModal } from '@pimcore/studio-ui-bundle/components'
+import { ColumnPickerPopover, ContentLayout, Flex, IconTextButton, Modal, ModalTitle, PreviewModeProvider, useAlertModal } from '@pimcore/studio-ui-bundle/components'
 import { useTranslation } from '@pimcore/studio-ui-bundle/app'
 import { api, type GridColumnConfiguration } from '@pimcore/studio-ui-bundle/api/data-object'
 import { useClassDefinitions } from '@pimcore/studio-ui-bundle/modules/data-object'
 import { MigrationModal } from '../migration-modal'
+import { PreviewHeader } from './preview-header'
 import { useAddColumnGroups } from './use-add-column-groups'
 import { ADVANCED_COLUMN_KEY, ADVANCED_COLUMN_TYPE, type ColumnEditorHandle, type SchemaColumn } from './types'
+import { isDraftHydrated } from './column-fieldtype'
+import { type ColumnConfigModalProps } from './column-config-modal-props'
 
-/**
- * Props passed from ColumnConfigModal down to the consumer's renderEditor callback.
- * The consumer must forward `ref` to their editor component so ColumnConfigModal
- * can imperatively call `getColumns()` on confirm.
- */
-export interface EditorRenderProps<TColumns = SchemaColumn> {
-  ref: React.Ref<ColumnEditorHandle<TColumns>>
-  classDefinitionId: string
-  columns: TColumns[]
-  entity: string
-  /** True in the split migration view — the editor should hide its own Apply/Discard toolbar. */
-  hideToolbar: boolean
-  /** When true, only columns marked as exportable are offered in the add-column dropdown. */
-  exportableOnly: boolean
-  onApply: (columns: TColumns[]) => void
-  onCancel: () => void
-  /** The currently persisted preview language for this entity. */
-  language?: string
-  /** Called when the user changes the preview language so the adapter can persist it. */
-  onLanguageChange?: (language: string) => void
-}
-
-export interface ColumnConfigModalProps<TColumns = SchemaColumn> {
-  entity: string
-  /**
-   * The numeric Pimcore class definition ID (e.g. "EV", "42").
-   * When omitted the ID is resolved from the class name via useClassDefinitions().
-   */
-  classDefinitionId?: string
-  columns: TColumns[]
-  /**
-   * Legacy ExtJS column configuration blob. When present, the migration flow is shown.
-   * When absent (undefined), the normal new-format editor modal is shown.
-   */
-  columnConfig?: Record<string, unknown>
-  open: boolean
-  /** Already-translated modal title string. */
-  title: string
-  onApply: (columns: TColumns[]) => void
-  onCancel: () => void
-  /** The currently persisted preview language for this entity. */
-  language?: string
-  /** Called when the user changes the preview language so the adapter can persist it. */
-  onLanguageChange?: (language: string) => void
-  /** When true, only columns marked as exportable are offered in the add-column dropdown. */
-  exportableOnly?: boolean
-  /**
-   * Render prop that returns the adapter-specific column editor element.
-   * The consumer MUST forward the `ref` to their editor component (forwardRef).
-   *
-   * @example
-   * renderEditor={(props) => <ColumnEditor {...props} />}
-   */
-  renderEditor: (props: EditorRenderProps<TColumns>) => React.ReactNode
-}
+export type { ColumnConfigModalProps, EditorRenderProps } from './column-config-modal-props'
 
 /**
  * Generic ColumnConfigModal for Data Hub adapter bundles.
@@ -92,9 +41,13 @@ export const ColumnConfigModal = <TColumns = SchemaColumn>({
   language,
   onLanguageChange,
   exportableOnly = false,
+  readOnly = false,
+  previousColumns,
   renderEditor
 }: ColumnConfigModalProps<TColumns>): React.JSX.Element => {
   const { t } = useTranslation()
+  // looking must not write the preview language back into the form
+  const persistLanguage = readOnly ? undefined : onLanguageChange
   const alertModal = useAlertModal()
   const { getByName } = useClassDefinitions()
 
@@ -109,23 +62,29 @@ export const ColumnConfigModal = <TColumns = SchemaColumn>({
 
   const isLegacy = columnConfig !== undefined && !isMigrated
 
-  const { data: availableFieldsData } = api.endpoints.dataObjectGetAvailableGridColumns.useQuery(
+  // currentData, not data: during a refetch data still holds the columns of the previous arguments,
+  // which would offer this class's picker the columns of another one. Same reading as the editor hook.
+  const { currentData, isError } = api.endpoints.dataObjectGetAvailableGridColumns.useQuery(
     { classId: resolvedClassId, folderId: 1 },
-    { skip: !isLegacy }
+    { skip: !isLegacy || readOnly }
   )
-  const allAvailableFields: GridColumnConfiguration[] = availableFieldsData?.columns ?? []
+  const payloadColumns: GridColumnConfiguration[] | undefined = currentData?.columns
+  const allAvailableFields: GridColumnConfiguration[] = payloadColumns ?? []
   const availableFields: GridColumnConfiguration[] = exportableOnly
     ? allAvailableFields.filter(field => field.exportable === true)
     : allAvailableFields
+  // The editor below queries the same cache entry, so this mirrors the hydration state of its draft.
+  const isHydrated = isDraftHydrated(payloadColumns)
 
   const handleAddColumn = useCallback((column: GridColumnConfiguration): void => {
     columnEditorRef.current?.addColumn(column)
   }, [])
 
   const columnGroups = useAddColumnGroups(availableFields)
-  const advancedColumn = availableFields.find(
-    field => field.type === ADVANCED_COLUMN_TYPE || field.key === ADVANCED_COLUMN_KEY
-  )
+  // The type first, so an ordinary field which happens to be keyed 'advanced' cannot be offered as the
+  // advanced entry. The key is only a fallback for a payload which does not carry the type.
+  const advancedColumn = availableFields.find(field => field.type === ADVANCED_COLUMN_TYPE) ??
+    availableFields.find(field => field.key === ADVANCED_COLUMN_KEY)
 
   const commitMigration = (cols: TColumns[]): void => {
     setMigratedColumns(cols)
@@ -133,7 +92,19 @@ export const ColumnConfigModal = <TColumns = SchemaColumn>({
   }
 
   const handleConfirmMigration = (): void => {
-    const cols = columnEditorRef.current?.getColumns() ?? migratedColumns
+    const editor = columnEditorRef.current
+
+    // An editor which reports itself unhydrated is mounted but has not resolved its draft against the
+    // available columns of this class, so the tokens it would hand back are the stored ones. Refuse
+    // rather than migrate; the Confirm button is disabled on the same condition. An editor which does
+    // not implement the probe is treated as ready, as it was before the probe existed.
+    if (editor?.isHydrated?.() === false) {
+      return
+    }
+
+    // A null ref means no editor exposed the handle, and migratedColumns — what its onApply wrote —
+    // is the only state there is.
+    const cols = editor === null ? migratedColumns : editor.getColumns()
 
     if (cols.length === 0) {
       alertModal.warn({
@@ -161,8 +132,42 @@ export const ColumnConfigModal = <TColumns = SchemaColumn>({
     </ModalTitle>
   )
 
-  if (!isLegacy) {
+  const previewSwitch = (
+    <PreviewHeader
+      entity={ entity }
+      language={ language }
+      onLanguageChange={ persistLanguage }
+    />
+  )
+
+  // The provider is keyed by `open`, so preview mode is off every time the modal opens (DR-P2)
+  const withPreviewMode = (content: React.ReactNode): React.JSX.Element => (
+    <PreviewModeProvider
+      key={ open ? 'open' : 'closed' }
+      resetKey={ resolvedClassId }
+    >
+      { content }
+    </PreviewModeProvider>
+  )
+
+  // a migration writes, so a reader sees the legacy configuration as it is
+  if (isLegacy && readOnly) {
     return (
+      <MigrationModal
+        legacyConfig={ columnConfig }
+        onClose={ handleCancel }
+        onConfirm={ () => {} }
+        open={ open }
+        readOnly
+        title={ title }
+      >
+        { null }
+      </MigrationModal>
+    )
+  }
+
+  if (!isLegacy) {
+    return withPreviewMode(
       <Modal
         footer={ null }
         onCancel={ handleCancel }
@@ -170,31 +175,38 @@ export const ColumnConfigModal = <TColumns = SchemaColumn>({
         size="XL"
         title={ modalTitle }
       >
-        { renderEditor({
-          ref: columnEditorRef,
-          classDefinitionId: resolvedClassId,
-          columns: isMigrated ? migratedColumns : columns,
-          entity,
-          hideToolbar: false,
-          exportableOnly,
-          language,
-          onLanguageChange,
-          onApply: (updatedColumns) => {
-            onApply(updatedColumns)
-            handleCancel()
-          },
-          onCancel: handleCancel
-        }) }
+        { /* the top bar goes in the layout's full-width slot, like the Grid Configuration modal's */ }
+        <ContentLayout renderTopBar={ previewSwitch }>
+          { renderEditor({
+            ref: columnEditorRef,
+            classDefinitionId: resolvedClassId,
+            columns: isMigrated ? migratedColumns : columns,
+            entity,
+            hideToolbar: false,
+            exportableOnly,
+            language,
+            onLanguageChange: persistLanguage,
+            readOnly,
+            previousColumns: readOnly ? previousColumns : undefined,
+            onApply: (updatedColumns) => {
+              onApply(updatedColumns)
+              handleCancel()
+            },
+            onCancel: handleCancel
+          }) }
+        </ContentLayout>
       </Modal>
     )
   }
 
-  return (
+  return withPreviewMode(
     <MigrationModal
+      confirmDisabled={ !isHydrated }
       legacyConfig={ columnConfig }
       onClose={ handleCancel }
       onConfirm={ handleConfirmMigration }
       open={ open }
+      renderBelowTitle={ previewSwitch }
       renderToolbarLeft={
         <Flex gap='mini'>
           <ColumnPickerPopover<GridColumnConfiguration>
@@ -206,7 +218,10 @@ export const ColumnConfigModal = <TColumns = SchemaColumn>({
             } }
             placement="leftBottom"
           >
-            <IconTextButton icon={ { value: 'new' } }>
+            <IconTextButton
+              disabled={ isError }
+              icon={ { value: 'new' } }
+            >
               { t('data-hub.column-config-modal.add-column') }
             </IconTextButton>
           </ColumnPickerPopover>

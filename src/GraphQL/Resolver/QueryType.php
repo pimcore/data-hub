@@ -27,7 +27,6 @@ use Pimcore\Model\DataObject\AbstractObject;
 use Pimcore\Model\DataObject\ClassDefinition;
 use Pimcore\Model\DataObject\Listing;
 use Pimcore\Model\DataObject\Service;
-use Pimcore\Model\Document;
 use Pimcore\Model\Translation;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\EventDispatcher\GenericEvent;
@@ -167,9 +166,7 @@ final class QueryType
         }
 
         // folders are only readable when the document_folder read setting is enabled
-        if ($documentElement instanceof Document\Folder
-            && !$this->getGraphQlService()->querySchemaEnabled('document_folder')
-        ) {
+        if (!WorkspaceHelper::isFolderReadAllowed($documentElement)) {
             return null;
         }
 
@@ -456,29 +453,11 @@ final class QueryType
         $configuration = $context['configuration'];
         if (!$configuration->skipPermisssionCheck()) {
             // check permissions
-            $workspacesTableName = 'plugin_datahub_workspaces_object';
-            // a trailing slash on both sides makes the prefix match end at a folder boundary
-            $folderPath = 'CONCAT(TRIM(TRAILING \'/\' FROM CONCAT(' . $db->quoteIdentifier($tableName) . '.path,'
-                . $db->quoteIdentifier($tableName) . '.key)),\'/\')';
-            $folderCpath = 'CONCAT(TRIM(TRAILING \'/\' FROM ' . $db->quoteIdentifier($workspacesTableName)
-                . '.cpath),\'/\')';
-            $conditionParts[] = ' (
-            (
-                SELECT `read` from ' . $db->quoteIdentifier($workspacesTableName) . '
-                WHERE ' . $db->quoteIdentifier($workspacesTableName) . '.configuration = ' . $db->quote($configuration->getName()) . '
-                AND LOCATE(' . $folderPath . ',' . $folderCpath . ')=1
-                ORDER BY LENGTH(' . $db->quoteIdentifier($workspacesTableName) . '.cpath) DESC
-                LIMIT 1
-            )=1
-            OR
-            (
-                SELECT `read` from ' . $db->quoteIdentifier($workspacesTableName) . '
-                WHERE ' . $db->quoteIdentifier($workspacesTableName) . '.configuration = ' . $db->quote($configuration->getName()) . '
-                AND LOCATE(' . $folderCpath . ',' . $folderPath . ')=1
-                ORDER BY LENGTH(' . $db->quoteIdentifier($workspacesTableName) . '.cpath) DESC
-                LIMIT 1
-            )=1
-            )';
+            $conditionParts[] = WorkspaceHelper::getReadPermissionCondition(
+                $configuration,
+                'object',
+                'CONCAT(' . $db->quoteIdentifier($tableName) . '.path,' . $db->quoteIdentifier($tableName) . '.key)'
+            );
         }
 
         if (isset($args['filter'])) {

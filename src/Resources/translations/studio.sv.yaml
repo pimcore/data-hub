@@ -53,7 +53,11 @@ data-hub.schema.mutation-schema: Mutation-schema
 data-hub.schema.generic-types: Generiska typer
 data-hub.schema.entity: Entitet
 data-hub.schema.settings: Inställningar
-data-hub.schema.select-class: Välj klass...
+data-hub.schema.search-classes: Sök klasser...
+data-hub.schema.no-classes-found: Inga klasser hittades
+data-hub.schema.select-all: Markera alla
+data-hub.schema.deselect-all: Avmarkera alla
+data-hub.schema.selected-count: 'Markerade: {{count}}'
 data-hub.schema.query-modal-title: 'Query-schemafält - {{entity}}'
 data-hub.schema.mutation-modal-title: 'Mutation-schemafält - {{entity}}'
 data-hub.schema.class-attributes: Klassattribut
@@ -146,3 +150,16 @@ user-management.permissions.plugin_datahub_adapter_graphql: Datahub Adapter - Gr
 user-management.permissions.plugin_datahub_permission_delete: Datahub Radering
 user-management.permissions.plugin_datahub_permission_read: Datahub Läsning
 user-management.permissions.plugin_datahub_permission_update: Datahub Uppdatering
+data-hub.review.unavailable: Den föreslagna konfigurationen kunde inte laddas.
+data-hub.review.field.query-entity: 'Frågeentitet {{name}}'
+data-hub.review.field.mutation-entity: 'Mutationsentitet {{name}}'
+data-hub.review.field.generic-type: 'Generisk typ {{name}}'
+data-hub.review.outline.queries-one: '1 frågeentitet'
+data-hub.review.outline.queries: '{{count}} frågeentiteter'
+data-hub.review.outline.mutations-one: '1 mutationsentitet'
+data-hub.review.outline.mutations: '{{count}} mutationsentiteter'
+data-hub.review.outline.rules-one: '1 arbetsyteregel'
+data-hub.review.outline.rules: '{{count}} arbetsyteregler'
+change-control.review.kind-data-hub-graphql-config: 'GraphQL-konfiguration'
+data-hub.column-config-modal.fields-to-add.error: Fälten att lägga till kunde inte läsas in.
+data-hub.column-config-modal.pick-classification-store-key: Välj en nyckel

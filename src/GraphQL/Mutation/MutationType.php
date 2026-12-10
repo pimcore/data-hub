@@ -20,6 +20,7 @@ use GraphQL\Type\Definition\Type;
 use Pimcore\Bundle\DataHubBundle\Configuration;
 use Pimcore\Bundle\DataHubBundle\Event\GraphQL\Model\MutationTypeEvent;
 use Pimcore\Bundle\DataHubBundle\Event\GraphQL\MutationEvents;
+use Pimcore\Bundle\DataHubBundle\GraphQL\ClassTypeDefinitions;
 use Pimcore\Bundle\DataHubBundle\GraphQL\ElementDescriptor;
 use Pimcore\Bundle\DataHubBundle\GraphQL\ElementTag;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Service;
@@ -255,7 +256,7 @@ final class MutationType extends ObjectType
                         if (!WorkspaceHelper::checkPermission($parent, 'create')) {
                             return [
                                 'success' => false,
-                                'message' => 'not allowed to create document',
+                                'message' => 'not allowed to create document' . self::describeParent($args),
                             ];
                         }
 
@@ -519,7 +520,7 @@ final class MutationType extends ObjectType
         $entities = $configuration->getMutationEntities();
 
         foreach ($entities as $entity) {
-            $class = ClassDefinition::getByName($entity);
+            $class = ClassTypeDefinitions::getClassDefinition($entity);
             if (!$class) {
                 Logger::error('class ' . $entity . ' not found');
 
@@ -542,7 +543,7 @@ final class MutationType extends ObjectType
                         'message' => ['type' => Type::string()],
                         'output' => [
                             'args' => ['defaultLanguage' => ['type' => Type::string()]],
-                            'type' => \Pimcore\Bundle\DataHubBundle\GraphQL\ClassTypeDefinitions::get($class),
+                            'type' => ClassTypeDefinitions::get($class),
                             'resolve' => static function ($value, $args, $context, ResolveInfo $info) use ($queryResolver) {
                                 if ($value['success'] === true) {
                                     $args['id'] = $value['id'];
@@ -605,7 +606,7 @@ final class MutationType extends ObjectType
                         if (!$me->omitPermissionCheck && !WorkspaceHelper::checkPermission($parent, 'create')) {
                             return [
                                 'success' => false,
-                                'message' => 'not allowed to create object ' . $entity,
+                                'message' => 'not allowed to create object ' . $entity . self::describeParent($args),
                             ];
                         }
 
@@ -699,7 +700,7 @@ final class MutationType extends ObjectType
                         'message' => ['type' => Type::string()],
                         'output' => [
                             'args' => ['defaultLanguage' => ['type' => Type::string()]],
-                            'type' => \Pimcore\Bundle\DataHubBundle\GraphQL\ClassTypeDefinitions::get($class),
+                            'type' => ClassTypeDefinitions::get($class),
                             'resolve' => static function ($value, $args, $context, ResolveInfo $info) use ($queryResolver) {
                                 if ($value['success'] === true) {
                                     $args['id'] = $value['id'];
@@ -779,7 +780,7 @@ final class MutationType extends ObjectType
                                 ];
                             }
 
-                            if (!$me->omitPermissionCheck && !WorkspaceHelper::checkPermission($object, 'delete')) {
+                            if (!$me->omitPermissionCheck && !WorkspaceHelper::checkDeletePermission($object)) {
                                 return [
                                     'success' => false,
                                     'message' => 'permission denied.',
@@ -1036,7 +1037,7 @@ final class MutationType extends ObjectType
                     if (!$omitPermissionCheck && !WorkspaceHelper::checkPermission($parent, 'create')) {
                         return [
                             'success' => false,
-                            'message' => 'not allowed to create asset',
+                            'message' => 'not allowed to create asset' . self::describeParent($args),
                         ];
                     }
 
@@ -1047,6 +1048,7 @@ final class MutationType extends ObjectType
                         $parent->getId(),
                         $omitPermissionCheck,
                         'not allowed to create asset'
+                            . self::describeParent(['parentId' => $args['input']['parentId'] ?? null])
                     );
                     if ($rejection) {
                         return $rejection;
@@ -1283,6 +1285,27 @@ final class MutationType extends ObjectType
     }
 
     /**
+     * Names the parent the caller asked for, in the same precedence the create resolvers use
+     * (`parentId` before `path`). It echoes the caller's own input and never the resolved parent's full path,
+     * which could belong to an element outside the workspace (with the default not-allowed policy; the `exception`
+     * policy throws earlier, in WorkspaceHelper::checkPermission()).
+     *
+     * @param array<string, mixed> $args
+     */
+    private static function describeParent(array $args): string
+    {
+        if (isset($args['parentId'])) {
+            return ' in parent id ' . $args['parentId'];
+        }
+
+        if (isset($args['path'])) {
+            return " in parent path '" . $args['path'] . "'";
+        }
+
+        return '';
+    }
+
+    /**
      * @param string $elementType
      *
      * @return callable(mixed $value, array $args, array $context, ResolveInfo $info): mixed
@@ -1310,7 +1333,7 @@ final class MutationType extends ObjectType
             if (!$me->omitPermissionCheck && !WorkspaceHelper::checkPermission($parent, 'create')) {
                 return [
                     'success' => false,
-                    'message' => 'not allowed to create ' . $elementType . 'folder ',
+                    'message' => 'not allowed to create ' . $elementType . 'folder' . self::describeParent($args),
                 ];
             }
 
@@ -1512,7 +1535,7 @@ final class MutationType extends ObjectType
                             ];
                         }
 
-                        if (!$omitPermissionCheck && !WorkspaceHelper::checkPermission($element, 'delete')) {
+                        if (!$omitPermissionCheck && !WorkspaceHelper::checkDeletePermission($element)) {
                             return [
                                     'success' => false,
                                     'message' => 'delete ' . $type . ' permission denied.',
@@ -1591,7 +1614,7 @@ final class MutationType extends ObjectType
                             ];
                         }
 
-                        if (!$omitPermissionCheck && !WorkspaceHelper::checkPermission($element, 'delete')) {
+                        if (!$omitPermissionCheck && !WorkspaceHelper::checkDeletePermission($element)) {
                             return [
                                 'success' => false,
                                 'message' => 'delete ' . $type . ' permission denied.',

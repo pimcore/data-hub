@@ -20,7 +20,9 @@ use Pimcore\Bundle\DataHubBundle\GraphQL\Exception\NotAllowedException;
 use Pimcore\Cache;
 use Pimcore\Cache\RuntimeCache;
 use Pimcore\Db;
+use Pimcore\Model\DataObject;
 use Pimcore\Model\DataObject\OwnerAwareFieldInterface;
+use Pimcore\Model\Document;
 use Pimcore\Model\Element\ElementInterface;
 use Pimcore\Model\Element\Service;
 use Symfony\Component\EventDispatcher\EventDispatcher;
@@ -36,6 +38,8 @@ final class WorkspaceHelper
     const MODIFY_TYPE_REPLACE = 'replace';
 
     const MODIFY_TYPE_DELETE = 'delete';
+
+    private const PERMISSION_DELETE = 'delete';
 
     /**
      *
@@ -168,7 +172,7 @@ final class WorkspaceHelper
                 }
             }
         }
-        Cache::clearTags(self::getCacheTags($config));
+        self::clearLookupTables($config);
     }
 
     /**
@@ -210,11 +214,35 @@ final class WorkspaceHelper
         $db->delete(Dao::TABLE_NAME_ASSET, ['configuration' => $config->getName()]);
         $db->delete(Dao::TABLE_NAME_DATAOBJECT, ['configuration' => $config->getName()]);
 
-        Cache::clearTags(self::getCacheTags($config));
+        self::clearLookupTables($config);
     }
 
     /**
-     * @param ElementInterface|OwnerAwareFieldInterface $element
+     * A folder is only readable if the read setting of its folder type (object_folder / document_folder)
+     * is enabled in the schema of the configuration. This applies in every position a folder can show up
+     * in (tree, relations, properties, ...) and is independent of the workspaces.
+     *
+     * @param ElementInterface|OwnerAwareFieldInterface|null $element
+     */
+    public static function isFolderReadAllowed($element): bool
+    {
+        if ($element instanceof DataObject\Folder) {
+            $setting = 'object_folder';
+        } elseif ($element instanceof Document\Folder) {
+            $setting = 'document_folder';
+        } else {
+            return true;
+        }
+
+        $context = RuntimeCache::get(PimcoreDataHubBundle::RUNTIME_CONTEXT_KEY);
+        /** @var Configuration $configuration */
+        $configuration = $context['configuration'];
+
+        return (bool) ($configuration->getSpecialEntities()[$setting]['read'] ?? false);
+    }
+
+    /**
+     * @param ElementInterface|OwnerAwareFieldInterface|null $element
      * @param string $type
      *
      * @return bool
@@ -227,6 +255,12 @@ final class WorkspaceHelper
         /** @var Configuration $configuration */
         $configuration = $context['configuration'];
 
+        // a disabled folder read setting is not a workspace permission: it is not lifted by skipPermissionCheck
+        // and not turned into an exception by the not-allowed policy, the folder simply resolves to null
+        if ($type === 'read' && !self::isFolderReadAllowed($element)) {
+            return false;
+        }
+
         if ($configuration->skipPermisssionCheck()) {
             return true;
         }
@@ -235,18 +269,72 @@ final class WorkspaceHelper
         /** @var EventDispatcher $eventDispatcher */
         $eventDispatcher = \Pimcore::getContainer()->get('event_dispatcher');
         $eventDispatcher->dispatch($event, PermissionEvents::PRE_CHECK);
-        if (!$event->isGranted() && PimcoreDataHubBundle::getNotAllowedPolicy() === PimcoreDataHubBundle::NOT_ALLOWED_POLICY_EXCEPTION) {
-            throw new ClientSafeException('access for '.  $element->getFullPath() . ' denied');
+        if (!$event->isGranted()) {
+            if (PimcoreDataHubBundle::getNotAllowedPolicy() === PimcoreDataHubBundle::NOT_ALLOWED_POLICY_EXCEPTION) {
+                $path = $element?->getFullPath() ?? 'unknown element';
+
+                throw new ClientSafeException('access for ' . $path . ' denied');
+            }
+
+            return false;
         }
 
         $isAllowed = self::isAllowed($element, $configuration, $type);
         if (!$isAllowed && PimcoreDataHubBundle::getNotAllowedPolicy() === PimcoreDataHubBundle::NOT_ALLOWED_POLICY_EXCEPTION) {
-            $elementType = Service::getElementType($element);
-
-            throw new ClientSafeException($type . ' access for ' . $elementType . ' ' . $element->getFullPath() . ' denied');
+            throw self::accessDenied($element, $type);
         }
 
         return $isAllowed;
+    }
+
+    /**
+     * Deleting an element removes everything below it: besides the 'delete' permission on the element itself,
+     * every workspace below it has to grant 'delete' as well.
+     *
+     * @internal
+     *
+     * @throws NotAllowedException
+     * @throws \Exception
+     */
+    public static function checkDeletePermission(ElementInterface $element): bool
+    {
+        if (!self::checkPermission($element, self::PERMISSION_DELETE)) {
+            return false;
+        }
+
+        /** @var Configuration $configuration */
+        $configuration = RuntimeCache::get(PimcoreDataHubBundle::RUNTIME_CONTEXT_KEY)['configuration'];
+
+        $isAllowed = $configuration->skipPermisssionCheck() || !self::isDeleteWithheldBelow($element, $configuration);
+        $throws = PimcoreDataHubBundle::getNotAllowedPolicy() === PimcoreDataHubBundle::NOT_ALLOWED_POLICY_EXCEPTION;
+        if (!$isAllowed && $throws) {
+            throw self::accessDenied($element, self::PERMISSION_DELETE);
+        }
+
+        return $isAllowed;
+    }
+
+    private static function isDeleteWithheldBelow(ElementInterface $element, Configuration $configuration): bool
+    {
+        $path = rtrim($element->getRealFullPath(), '/') . '/';
+
+        foreach (self::fetchLookupTable(Service::getElementType($element), $configuration) as $row) {
+            if (str_starts_with($row['cpath'], $path) && $row[self::PERMISSION_DELETE] != 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param ElementInterface|OwnerAwareFieldInterface $element
+     */
+    private static function accessDenied($element, string $type): ClientSafeException
+    {
+        $subject = Service::getElementType($element) . ' ' . $element->getFullPath();
+
+        return new ClientSafeException($type . ' access for ' . $subject . ' denied');
     }
 
     /**
@@ -278,21 +366,17 @@ final class WorkspaceHelper
         }
 
         $lookupTable = self::fetchLookupTable($elementType, $configuration);
-        foreach ($parentIds as $parentId) {
-            if (isset($lookupTable[$parentId]) && $lookupTable[$parentId][$type] === 1) {
-                return true;
-            }
+        $workspace = self::findMostSpecificWorkspace($lookupTable, $parentIds);
+        if ($workspace !== null && $workspace[$type] === 1) {
+            return true;
         }
 
+        // the parent folders of a readable workspace are readable
         if ($type === 'read') {
-            $path = $element->getRealFullPath() . '/';
-            $path = str_replace('_', '\\_', $path);
-            if ($element->getId() === 1) {
-                $path = '/';
-            }
+            $path = rtrim($element->getRealFullPath(), '/') . '/';
 
             foreach ($lookupTable as $row) {
-                if (strpos($row['cpath'], $path) === 0 && $row[$type] == 1) {
+                if (str_starts_with($row['cpath'], $path) && $row[$type] == 1) {
                     return true;
                 }
             }
@@ -301,9 +385,68 @@ final class WorkspaceHelper
         return false;
     }
 
+    /**
+     * Builds the SQL condition restricting a listing to elements the configuration may read.
+     *
+     * An element is readable if, of the workspaces on or below it, the one with the longest path
+     * grants read, or if the same holds for the workspaces on or above it. Paths are compared with
+     * a trailing slash, so that a prefix match ends at a folder boundary.
+     *
+     * The workspaces are fetched once and inlined as literals, ordered by path length, so that the
+     * longest matching path wins the CASE. Expressing the same lookup as subqueries correlated with
+     * the listed table would make the database run them for every row of that table.
+     *
+     * @internal
+     *
+     * @param string $fullPathExpression SQL expression evaluating to the listed element's full path
+     */
+    public static function getReadPermissionCondition(
+        Configuration $configuration,
+        string $elementType,
+        string $fullPathExpression
+    ): string {
+        $db = Db::get();
+        $workspaces = $db->fetchAllAssociative(
+            'SELECT cpath, `read` FROM ' . $db->quoteIdentifier('plugin_datahub_workspaces_' . $elementType) . '
+            WHERE configuration = ? AND cpath IS NOT NULL
+            ORDER BY LENGTH(cpath) DESC',
+            [$configuration->getName()]
+        );
+
+        if (!$workspaces) {
+            return ' FALSE';
+        }
+
+        $folderPath = 'CONCAT(TRIM(TRAILING \'/\' FROM ' . $fullPathExpression . '),\'/\')';
+        $parentCases = '';
+        $childCases = '';
+        foreach ($workspaces as $workspace) {
+            $cpath = $db->quote(rtrim($workspace['cpath'], '/') . '/');
+            $read = $workspace['read'] === null ? 'NULL' : (int) $workspace['read'];
+            $parentCases .= ' WHEN LOCATE(' . $folderPath . ',' . $cpath . ')=1 THEN ' . $read;
+            $childCases .= ' WHEN LOCATE(' . $cpath . ',' . $folderPath . ')=1 THEN ' . $read;
+        }
+
+        return ' ((CASE' . $parentCases . ' END)=1 OR (CASE' . $childCases . ' END)=1)';
+    }
+
+    /**
+     * Of the workspaces on the given element ids the one with the longest path, it alone decides each right.
+     *
+     * @param array<int, array<string, mixed>> $lookupTable
+     * @param int[] $elementIds
+     */
+    private static function findMostSpecificWorkspace(array $lookupTable, array $elementIds): ?array
+    {
+        $workspaces = array_intersect_key($lookupTable, array_flip($elementIds));
+        usort($workspaces, static fn (array $a, array $b): int => strlen($b['cpath']) <=> strlen($a['cpath']));
+
+        return $workspaces[0] ?? null;
+    }
+
     private static function fetchLookupTable(string $elementType, Configuration $configuration): array
     {
-        $cacheKey = 'datahub_workspace_permissions_' . $configuration->getName() . '_' . $elementType;
+        $cacheKey = self::getLookupCacheKey($elementType, $configuration);
         if (RuntimeCache::isRegistered($cacheKey)) {
             return RuntimeCache::load($cacheKey);
         }
@@ -328,6 +471,26 @@ final class WorkspaceHelper
         Cache::save($lookupTable, $cacheKey, self::getCacheTags($configuration));
 
         return $lookupTable;
+    }
+
+    private static function getLookupCacheKey(string $elementType, Configuration $configuration): string
+    {
+        return 'datahub_workspace_permissions_' . $configuration->getName() . '_' . $elementType;
+    }
+
+    /**
+     * Drops the cached workspace rows, including the ones already read by the current process.
+     */
+    private static function clearLookupTables(Configuration $configuration): void
+    {
+        foreach ([self::MODIFY_SPACE_ASSET, self::MODIFY_SPACE_DOCUMENT, self::MODIFY_SPACE_OBJECT] as $elementType) {
+            $cacheKey = self::getLookupCacheKey($elementType, $configuration);
+            if (RuntimeCache::isRegistered($cacheKey)) {
+                RuntimeCache::getInstance()->offsetUnset($cacheKey);
+            }
+        }
+
+        Cache::clearTags(self::getCacheTags($configuration));
     }
 
     private static function getCacheTags(Configuration $configuration): array

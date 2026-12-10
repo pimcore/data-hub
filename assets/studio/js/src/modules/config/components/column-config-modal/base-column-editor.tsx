@@ -8,15 +8,17 @@
  *  @license    Pimcore Open Core License (POCL)
  */
 
+import { ColumnEditorActions } from './column-editor-actions'
+import { columnLabel, findAvailableField } from './column-identity'
 import React, { useCallback, useEffect, useImperativeHandle, useMemo, useState, forwardRef } from 'react'
 import { Empty, Tag } from 'antd'
 import { useTranslation } from '@pimcore/studio-ui-bundle/app'
 import {
+  Alert,
   Button,
   Content,
   ContentLayout,
   Flex,
-  IconButton,
   IconTextButton,
   Space,
   Spin,
@@ -26,27 +28,23 @@ import {
 } from '@pimcore/studio-ui-bundle/components'
 import { useStyles } from './base-column-editor.styles'
 import { FieldsToAddPanel } from './fields-to-add-panel'
-import {
-  LanguageSelectionContext,
-  LanguageSelectionWithProvider
-} from '@pimcore/studio-ui-bundle/modules/data-object'
+import { resolvePreviewLanguage } from './preview-language'
+import { LanguageSelectionContext } from '@pimcore/studio-ui-bundle/modules/data-object'
 import { useUser } from '@pimcore/studio-ui-bundle/modules/auth'
 import { isNil } from 'lodash'
-import { ColumnEditorItemBody } from './column-editor-item'
-import { ColumnLocaleControl } from './column-locale-control'
+import { CollapsedColumnPreview } from './column-preview'
+import { ColumnEditorItemBody, ColumnRowActions } from './column-editor-item'
 import { OptionalClassificationStoreFieldPickerProvider } from './optional-classification-store-field-picker-provider'
 import { useColumnEditorState } from './use-column-editor-state'
+import { usePreviewItemPreselect } from './use-preview-item-preselect'
+import { SimpleColumnPreview, SimpleColumnPreviewsProvider } from './simple-column-previews'
+import { useColumnMarkItems } from './column-marks'
 import {
   ADVANCED_COLUMN_TYPE,
   type ColumnEditorHandle,
   type SchemaColumn,
   type AdvancedEditorColumn
 } from './types'
-
-const getColumnLabel = (col: AdvancedEditorColumn): string => {
-  if (col.key === '') return ''
-  return col.key
-}
 
 export interface BaseColumnEditorProps {
   entity: string
@@ -66,6 +64,10 @@ export interface BaseColumnEditorProps {
   onLanguageChange?: (language: string) => void
   /** When true, only columns marked as exportable are offered in the add-column dropdown. */
   exportableOnly?: boolean
+  /** View only: no apply, add, remove or reorder; a column's settings show disabled. */
+  readOnly?: boolean
+  /** With `readOnly`: the columns before the change under review, to mark what differs. */
+  previousColumns?: SchemaColumn[]
 }
 
 export const BaseColumnEditor = forwardRef<ColumnEditorHandle, BaseColumnEditorProps>(
@@ -80,24 +82,25 @@ export const BaseColumnEditor = forwardRef<ColumnEditorHandle, BaseColumnEditorP
     transformersRegistryId,
     language,
     onLanguageChange,
-    exportableOnly = false
+    exportableOnly = false,
+    readOnly = false,
+    previousColumns
   }: BaseColumnEditorProps, ref): React.JSX.Element {
     const { t } = useTranslation()
+    const showToolbar = !hideToolbar && !readOnly
     const { styles } = useStyles()
     const user = useUser()
     const [fieldsToAddOpen, setFieldsToAddOpen] = useState(true)
 
-    // Own the language state here. Initialize once from the prop, falling back to
-    // the user's first content language. This is the single source of truth —
-    // no synchronization effects needed.
-    const initialLanguage = language ?? (user.contentLanguages as string[] | undefined)?.[0] ?? 'en'
+    // Own the language state here, initialized once from the prop, else the user's first content language:
+    // the single source of truth, no synchronization effects needed.
+    const initialLanguage = resolvePreviewLanguage(language, user.contentLanguages as string[] | undefined)
     const [currentLanguage, setCurrentLanguage] = useState(initialLanguage)
     const [hasLocalizedFields, setHasLocalizedFields] = useState(false)
 
-    // On mount, persist the resolved initial language to the parent so that
-    // entities that have never had a language set get one saved immediately.
+    // On mount, persist the resolved initial language, so an entity without one gets it saved at once.
     useEffect(() => {
-      onLanguageChange?.(currentLanguage)
+      if (!readOnly) onLanguageChange?.(currentLanguage)
     }, [])
 
     const handleLanguageChange = useCallback((lang: string) => {
@@ -105,7 +108,6 @@ export const BaseColumnEditor = forwardRef<ColumnEditorHandle, BaseColumnEditorP
       onLanguageChange?.(lang)
     }, [onLanguageChange])
 
-    // Build a stable context value to pass to the provider.
     const languageContextValue = useMemo(() => ({
       currentLanguage,
       setCurrentLanguage: handleLanguageChange,
@@ -114,14 +116,13 @@ export const BaseColumnEditor = forwardRef<ColumnEditorHandle, BaseColumnEditorP
     }), [currentLanguage, handleLanguageChange, hasLocalizedFields])
 
     const {
-      draft,
-      isLoading,
-      objectId,
+      draft, isLoading,
+      isHydrated, isError,
       resolvedClassId,
+      availableFields, storeKeyLabels,
       columnGroups,
       onAddAdvancedColumn,
-      openElementSelector,
-      handleAddColumnOfType,
+      handleAddColumnOfType, handleAddClassificationStoreKey,
       handlePipelineChange,
       handleRemove,
       handleApply,
@@ -131,18 +132,23 @@ export const BaseColumnEditor = forwardRef<ColumnEditorHandle, BaseColumnEditorP
       getColumns
     } = useColumnEditorState({ entity, classDefinitionId, columns, onApply, onCancel, exportableOnly })
 
+    const previewEnabled = usePreviewItemPreselect(resolvedClassId)
+
     useImperativeHandle(ref, () => ({
       getColumns,
-      addColumn: handleAddColumnOfType
-    }), [getColumns, handleAddColumnOfType])
+      addColumn: handleAddColumnOfType,
+      // The readiness probe the modal refuses Confirm Migration on: getColumns carries
+      // resolved field definition types only once this class's available columns have loaded.
+      isHydrated: () => isHydrated
+    }), [getColumns, handleAddColumnOfType, isHydrated])
 
-    const stackItems: StackListProps['items'] = draft.map(col => {
+    const { marks, removedItems } = useColumnMarkItems(columns, previousColumns, readOnly)
+    const stackItems: StackListProps['items'] = [...draft.map((col, index) => {
       const isAdvanced = col.type === ADVANCED_COLUMN_TYPE
-      const label = getColumnLabel(col)
-
+      const label = columnLabel(col, t, { availableFields, storeKeys: storeKeyLabels })
       return {
         id: col._id,
-        sortable: true,
+        sortable: !readOnly,
         type: isAdvanced ? 'collapse' as const : 'default' as const,
         defaultActive: isAdvanced && col.isNew === true,
         children: isAdvanced
@@ -155,32 +161,34 @@ export const BaseColumnEditor = forwardRef<ColumnEditorHandle, BaseColumnEditorP
                   <ColumnEditorItemBody
                     column={ col }
                     entity={ entity }
-                    objectId={ objectId }
                     onPipelineChange={ handlePipelineChange }
+                    readOnly={ readOnly }
                     sourceFieldsRegistryId={ sourceFieldsRegistryId }
                     transformersRegistryId={ transformersRegistryId }
                   />
                   )
-                : <Spin />
+                : <Spin />,
+              collapsedBody: <CollapsedColumnPreview column={ col } />
             }
-          : {}),
+          : previewEnabled
+            ? {
+                body: <SimpleColumnPreview
+                  availableField={ findAvailableField(col, availableFields) }
+                  column={ col }
+                      />
+              }
+            : {}),
         renderRightToolbar: (
-          <Space size='mini'>
-            { col.localizable === true && isAdvanced && (
-              <ColumnLocaleControl
-                onChange={ (locale) => { handleLocaleChange(col._id, locale) } }
-                value={ col.locale }
-              />
-            ) }
-            <IconButton
-              icon={ { value: 'trash' } }
-              onClick={ () => { handleRemove(col._id) } }
-              theme='secondary'
-            />
-          </Space>
+          <ColumnRowActions
+            column={ col }
+            mark={ marks[index] }
+            onLocaleChange={ handleLocaleChange }
+            onRemove={ handleRemove }
+            readOnly={ readOnly }
+          />
         )
       }
-    })
+    }), ...removedItems]
 
     if (isLoading) {
       return (
@@ -197,24 +205,29 @@ export const BaseColumnEditor = forwardRef<ColumnEditorHandle, BaseColumnEditorP
     return (
       <LanguageSelectionContext.Provider value={ languageContextValue }>
         <OptionalClassificationStoreFieldPickerProvider defaultClassId={ resolvedClassId }>
-          <ContentLayout
-            renderToolbar={ hideToolbar
-              ? undefined
-              : (
-                <Toolbar
-                  padding={ { x: 'none', y: 'small' } }
-                  theme='secondary'
-                >
-                  <Flex gap='mini'>
-                    <IconTextButton
-                      icon={ { value: 'new' } }
-                      onClick={ () => { setFieldsToAddOpen(isOpen => !isOpen) } }
-                      type='default'
-                    >
-                      { t('data-hub.column-config-modal.add-column') }
-                    </IconTextButton>
+          <SimpleColumnPreviewsProvider
+            availableFields={ availableFields }
+            classId={ resolvedClassId }
+            columns={ draft }
+          >
+            <ContentLayout
+              renderToolbar={ !showToolbar
+                ? undefined
+                : (
+                  <Toolbar
+                    padding={ { x: 'none', y: 'small' } }
+                    theme='secondary'
+                  >
+                    <Flex gap='mini'>
+                      <IconTextButton
+                        icon={ { value: 'new' } }
+                        onClick={ () => { setFieldsToAddOpen(isOpen => !isOpen) } }
+                        type='default'
+                      >
+                        { t('data-hub.column-config-modal.add-column') }
+                      </IconTextButton>
 
-                    { onAddAdvancedColumn !== undefined && (
+                      { onAddAdvancedColumn !== undefined && (
                       <IconTextButton
                         icon={ { value: 'new' } }
                         onClick={ onAddAdvancedColumn }
@@ -222,77 +235,64 @@ export const BaseColumnEditor = forwardRef<ColumnEditorHandle, BaseColumnEditorP
                       >
                         { t('data-hub.column-config-modal.add-advanced-column') }
                       </IconTextButton>
-                    ) }
-                  </Flex>
+                      ) }
+                    </Flex>
 
-                  <Space size='extra-small'>
-                    <Button
-                      onClick={ handleDiscard }
-                      type='default'
-                    >
-                      { t('data-hub.column-config-modal.discard') }
-                    </Button>
-
-                    <Button
-                      onClick={ handleApply }
-                      type='primary'
-                    >
-                      { t('data-hub.column-config-modal.apply') }
-                    </Button>
-                  </Space>
-                </Toolbar>
-                ) }
-            renderTopBar={ (
-              <Toolbar
-                align='center'
-                position='content'
-                theme='secondary'
-              >
-                <Button onClick={ openElementSelector }>
-                  { t('data-hub.column-config-modal.preview.select-object') }
-                </Button>
-
-                <LanguageSelectionWithProvider />
-              </Toolbar>
-            ) }
-          >
-            <Content
-              padded
-              padding={ { x: 'none', y: 'small' } }
-              style={ { height: 'calc(80vh - 200px)' } }
+                    <ColumnEditorActions
+                      isHydrated={ isHydrated }
+                      onApply={ handleApply }
+                      onDiscard={ handleDiscard }
+                    />
+                  </Toolbar>
+                  ) }
             >
-              <div className={ styles.body }>
-                { !hideToolbar && fieldsToAddOpen && (
+              <Content
+                padded
+                padding={ { x: 'none', y: 'small' } }
+                style={ { height: 'calc(80vh - 200px)' } }
+              >
+                { isError && (
+                <Alert
+                  message={ t('data-hub.column-config-modal.fields-to-add.error') }
+                  type='error'
+                />
+                ) }
+                <div className={ styles.body }>
+                  { showToolbar && fieldsToAddOpen && (
                   <FieldsToAddPanel
+                    classId={ resolvedClassId }
                     groups={ columnGroups }
+                    isError={ isError }
                     onClose={ () => { setFieldsToAddOpen(false) } }
                     onColumnSelect={ handleAddColumnOfType }
+                    onKeySelect={ handleAddClassificationStoreKey }
                   />
-                ) }
+                  ) }
 
-                <div className={ styles.list }>
-                  <Space
-                    direction='vertical'
-                    style={ { width: '100%' } }
-                  >
-                    { draft.length === 0 && (
+                  <div className={ styles.list }>
+                    <Space
+                      direction='vertical'
+                      style={ { width: '100%' } }
+                    >
+                      { stackItems.length === 0 && (
                       <Empty image={ Empty.PRESENTED_IMAGE_SIMPLE } />
-                    ) }
+                      ) }
 
-                    { draft.length > 0 && (
+                      { stackItems.length > 0 && (
                       <StackList
                         items={ stackItems }
                         onItemsChange={ (items) => {
                           handleReorder(items.map(item => String(item.id)))
                         } }
-                        sortable
+                        sortable={ !readOnly }
                       />
-                    ) }
-                  </Space>
+                      ) }
+                    </Space>
+                  </div>
                 </div>
-              </div>
-            </Content>
-          </ContentLayout>
+              </Content>
+            </ContentLayout>
+          </SimpleColumnPreviewsProvider>
         </OptionalClassificationStoreFieldPickerProvider>
       </LanguageSelectionContext.Provider>
     )

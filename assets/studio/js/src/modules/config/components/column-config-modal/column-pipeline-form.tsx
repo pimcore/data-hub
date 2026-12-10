@@ -20,24 +20,28 @@ export interface ColumnPipelineFormProps {
   column?: AdvancedEditorColumn
   entity?: string
   config?: Record<string, any>
-  objectId?: number | null
   value?: Record<string, any>
   onChange?: (value: Record<string, any>) => void
   /** Service ID of the DynamicTypePipelineRegistry to use for source fields. */
   sourceFieldsRegistryId: string
   /** Service ID of the DynamicTypePipelineRegistry to use for transformers. */
   transformersRegistryId: string
+  /** @deprecated Passed to ColumnPreview, which takes the item from the preview mode otherwise. */
+  objectId?: number | null
+  /** shows the settings without letting them change */
+  disabled?: boolean
 }
 
 export const ColumnPipelineForm = ({
   column,
   entity,
   config,
-  objectId,
   value,
   onChange,
   sourceFieldsRegistryId,
-  transformersRegistryId
+  transformersRegistryId,
+  objectId,
+  disabled
 }: ColumnPipelineFormProps): React.JSX.Element => {
   const { t } = useTranslation()
   const [form] = Form.useForm()
@@ -109,6 +113,7 @@ export const ColumnPipelineForm = ({
 
   return (
     <Form
+      disabled={ disabled }
       form={ form }
       initialValues={ { value: value ?? {} } }
       layout='vertical'
@@ -148,7 +153,7 @@ export const ColumnPipelineForm = ({
                     { column !== undefined && (
                       <ColumnPreview
                         column={ column }
-                        objectId={ objectId ?? null }
+                        objectId={ objectId }
                         pipelineValue={ liveValue }
                       />
                     ) }

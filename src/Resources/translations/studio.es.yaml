@@ -53,7 +53,11 @@ data-hub.schema.mutation-schema: Esquema de mutación
 data-hub.schema.generic-types: Tipos genéricos
 data-hub.schema.entity: Entidad
 data-hub.schema.settings: Configuración
-data-hub.schema.select-class: Seleccionar clase...
+data-hub.schema.search-classes: Buscar clases...
+data-hub.schema.no-classes-found: No se encontraron clases
+data-hub.schema.select-all: Seleccionar todo
+data-hub.schema.deselect-all: Deseleccionar todo
+data-hub.schema.selected-count: 'Seleccionadas: {{count}}'
 data-hub.schema.query-modal-title: 'Campos del esquema de consulta - {{entity}}'
 data-hub.schema.mutation-modal-title: 'Campos del esquema de mutación - {{entity}}'
 data-hub.schema.class-attributes: Atributos de clase
@@ -146,3 +150,16 @@ user-management.permissions.plugin_datahub_adapter_graphql: Datahub Adapter - Gr
 user-management.permissions.plugin_datahub_permission_delete: Datahub Eliminación
 user-management.permissions.plugin_datahub_permission_read: Datahub Lectura
 user-management.permissions.plugin_datahub_permission_update: Datahub Actualización
+data-hub.review.unavailable: No se pudo cargar la configuración propuesta.
+data-hub.review.field.query-entity: 'Entidad de consulta {{name}}'
+data-hub.review.field.mutation-entity: 'Entidad de mutación {{name}}'
+data-hub.review.field.generic-type: 'Tipo genérico {{name}}'
+data-hub.review.outline.queries-one: '1 entidad de consulta'
+data-hub.review.outline.queries: '{{count}} entidades de consulta'
+data-hub.review.outline.mutations-one: '1 entidad de mutación'
+data-hub.review.outline.mutations: '{{count}} entidades de mutación'
+data-hub.review.outline.rules-one: '1 regla de espacio de trabajo'
+data-hub.review.outline.rules: '{{count}} reglas de espacio de trabajo'
+change-control.review.kind-data-hub-graphql-config: 'Configuración de GraphQL'
+data-hub.column-config-modal.fields-to-add.error: No se pudieron cargar los campos que se pueden añadir.
+data-hub.column-config-modal.pick-classification-store-key: Elegir una clave
