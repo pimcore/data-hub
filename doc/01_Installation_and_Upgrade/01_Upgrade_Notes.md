@@ -35,6 +35,7 @@ deny.
 
 ### GraphQL
 - Single-element queries (by id or path, folders, relations) and mutations now follow the most specific workspace of the configuration, like the listings: of the workspaces on an element and its parent folders, the one with the longest path decides each right. A workspace row is complete, settings that are not checked in it are not inherited from a parent workspace. Configurations with a more specific workspace that only checks some rights need the other rights checked there too, if they are intended.
+- The delete mutations (`delete<Class>`, `deleteAsset`, `deleteDocument` and the folder deletes) remove an element together with everything below it. They are refused when a workspace of the configuration below the element does not grant `delete`. To delete such a tree, grant `delete` on that workspace too.
 
 ## Upgrade to 2026.3.4
 
