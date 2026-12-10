@@ -39,6 +39,8 @@ final class WorkspaceHelper
 
     const MODIFY_TYPE_DELETE = 'delete';
 
+    private const PERMISSION_DELETE = 'delete';
+
     /**
      *
      * @return array
@@ -170,7 +172,7 @@ final class WorkspaceHelper
                 }
             }
         }
-        Cache::clearTags(self::getCacheTags($config));
+        self::clearLookupTables($config);
     }
 
     /**
@@ -212,7 +214,7 @@ final class WorkspaceHelper
         $db->delete(Dao::TABLE_NAME_ASSET, ['configuration' => $config->getName()]);
         $db->delete(Dao::TABLE_NAME_DATAOBJECT, ['configuration' => $config->getName()]);
 
-        Cache::clearTags(self::getCacheTags($config));
+        self::clearLookupTables($config);
     }
 
     /**
@@ -279,12 +281,60 @@ final class WorkspaceHelper
 
         $isAllowed = self::isAllowed($element, $configuration, $type);
         if (!$isAllowed && PimcoreDataHubBundle::getNotAllowedPolicy() === PimcoreDataHubBundle::NOT_ALLOWED_POLICY_EXCEPTION) {
-            $elementType = Service::getElementType($element);
-
-            throw new ClientSafeException($type . ' access for ' . $elementType . ' ' . $element->getFullPath() . ' denied');
+            throw self::accessDenied($element, $type);
         }
 
         return $isAllowed;
+    }
+
+    /**
+     * Deleting an element removes everything below it: besides the 'delete' permission on the element itself,
+     * every workspace below it has to grant 'delete' as well.
+     *
+     * @internal
+     *
+     * @throws NotAllowedException
+     * @throws \Exception
+     */
+    public static function checkDeletePermission(ElementInterface $element): bool
+    {
+        if (!self::checkPermission($element, self::PERMISSION_DELETE)) {
+            return false;
+        }
+
+        /** @var Configuration $configuration */
+        $configuration = RuntimeCache::get(PimcoreDataHubBundle::RUNTIME_CONTEXT_KEY)['configuration'];
+
+        $isAllowed = $configuration->skipPermisssionCheck() || !self::isDeleteWithheldBelow($element, $configuration);
+        $throws = PimcoreDataHubBundle::getNotAllowedPolicy() === PimcoreDataHubBundle::NOT_ALLOWED_POLICY_EXCEPTION;
+        if (!$isAllowed && $throws) {
+            throw self::accessDenied($element, self::PERMISSION_DELETE);
+        }
+
+        return $isAllowed;
+    }
+
+    private static function isDeleteWithheldBelow(ElementInterface $element, Configuration $configuration): bool
+    {
+        $path = rtrim($element->getRealFullPath(), '/') . '/';
+
+        foreach (self::fetchLookupTable(Service::getElementType($element), $configuration) as $row) {
+            if (str_starts_with($row['cpath'], $path) && $row[self::PERMISSION_DELETE] != 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
+     * @param ElementInterface|OwnerAwareFieldInterface $element
+     */
+    private static function accessDenied($element, string $type): ClientSafeException
+    {
+        $subject = Service::getElementType($element) . ' ' . $element->getFullPath();
+
+        return new ClientSafeException($type . ' access for ' . $subject . ' denied');
     }
 
     /**
@@ -395,7 +445,7 @@ final class WorkspaceHelper
 
     private static function fetchLookupTable(string $elementType, Configuration $configuration): array
     {
-        $cacheKey = 'datahub_workspace_permissions_' . $configuration->getName() . '_' . $elementType;
+        $cacheKey = self::getLookupCacheKey($elementType, $configuration);
         if (RuntimeCache::isRegistered($cacheKey)) {
             return RuntimeCache::load($cacheKey);
         }
@@ -420,6 +470,26 @@ final class WorkspaceHelper
         Cache::save($lookupTable, $cacheKey, self::getCacheTags($configuration));
 
         return $lookupTable;
+    }
+
+    private static function getLookupCacheKey(string $elementType, Configuration $configuration): string
+    {
+        return 'datahub_workspace_permissions_' . $configuration->getName() . '_' . $elementType;
+    }
+
+    /**
+     * Drops the cached workspace rows, including the ones already read by the current process.
+     */
+    private static function clearLookupTables(Configuration $configuration): void
+    {
+        foreach ([self::MODIFY_SPACE_ASSET, self::MODIFY_SPACE_DOCUMENT, self::MODIFY_SPACE_OBJECT] as $elementType) {
+            $cacheKey = self::getLookupCacheKey($elementType, $configuration);
+            if (RuntimeCache::isRegistered($cacheKey)) {
+                RuntimeCache::getInstance()->offsetUnset($cacheKey);
+            }
+        }
+
+        Cache::clearTags(self::getCacheTags($configuration));
     }
 
     private static function getCacheTags(Configuration $configuration): array
