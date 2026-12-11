@@ -47,6 +47,8 @@ class ConfigurationQueryBuilderTest extends Unit
 
     private const CUSTOM_METADATA = 'customMetadata';
 
+    private const QUERY_BY_ID = '{ getClassificationstoreConfiguration(id: ';
+
     private const CONFIGURATION = 'classificationstore_configuration';
 
     private const METADATA_FLAG = 'classificationstore_custom_metadata';
@@ -100,10 +102,12 @@ class ConfigurationQueryBuilderTest extends Unit
 
         $this->assertFalse($this->type($schema, self::STORE)->hasField(self::CUSTOM_METADATA));
         foreach (['Collection', 'Group', 'SubGroup', 'Key'] as $name) {
-            $this->assertTrue($this->type($schema, 'ClassificationstoreConfig' . $name)->hasField(self::CUSTOM_METADATA), $name);
+            $type = $this->type($schema, 'ClassificationstoreConfig' . $name);
+            $this->assertTrue($type->hasField(self::CUSTOM_METADATA), $name);
         }
         foreach (['Store', 'Collection', 'SubGroup'] as $name) {
-            $this->assertFalse($this->type($schema, 'ClassificationstoreConfig' . $name)->hasField(self::IDENTIFIER), $name);
+            $type = $this->type($schema, 'ClassificationstoreConfig' . $name);
+            $this->assertFalse($type->hasField(self::IDENTIFIER), $name);
         }
         foreach ([self::GROUP, self::KEY] as $name) {
             $this->assertSame('String', $this->type($schema, $name)->getField(self::IDENTIFIER)->getType()->name);
@@ -130,9 +134,13 @@ class ConfigurationQueryBuilderTest extends Unit
     ): void {
         $queryType = (new \ReflectionClass(QueryType::class))->newInstanceWithoutConstructor();
         $config = ['name' => 'Query', 'fields' => []];
-        $queryType->buildClassificationstoreConfigurationQueries($config, ['configuration' => $this->configuration($entities)]);
+        $queryType->buildClassificationstoreConfigurationQueries(
+            $config,
+            ['configuration' => $this->configuration($entities)],
+        );
 
-        $query = new ObjectType(['name' => 'Query', 'fields' => $config['fields'] ?: ['noop' => \GraphQL\Type\Definition\Type::string()]]);
+        $fields = $config['fields'] ?: ['noop' => \GraphQL\Type\Definition\Type::string()];
+        $query = new ObjectType(['name' => 'Query', 'fields' => $fields]);
         $schema = new Schema(['query' => $query]);
         $result = GraphQL::executeQuery(
             $schema,
@@ -159,7 +167,13 @@ class ConfigurationQueryBuilderTest extends Unit
         $languages = Tool::getValidLanguages();
         $store = $this->fixtureStore();
         $collection = $this->save(new CollectionConfig(), $store, 'cs-collection');
-        $active = $this->save(new GroupConfig(), $store, 'cs-group-with-identifier', 'datahub_cfg_group', ['gk' => 'group-pair']);
+        $active = $this->save(
+            new GroupConfig(),
+            $store,
+            'cs-group-with-identifier',
+            'datahub_cfg_group',
+            ['gk' => 'group-pair'],
+        );
         $unused = $this->nullIdentifierGroup($store);
         $enabled = $this->key($store, 'cs-key-enabled', 'input', true, 'datahub_cfg_key');
         $disabled = $this->key($store, 'cs-key-disabled', 'structuredTable', false, null, ['kk' => 'key-pair']);
@@ -176,9 +190,10 @@ class ConfigurationQueryBuilderTest extends Unit
         $this->created[] = $label;
 
         $data = $this->run(
-            '{ getClassificationstoreConfiguration(id: ' . $store->getId() . ') {
+            self::QUERY_BY_ID . $store->getId() . ') {
                  groups { totalCount edges { node { id identifier customMetadata { key value }
-                     labels { language title description } keys { totalCount edges { node { name type enabled identifier } } } } } }
+                     labels { language title description }
+                     keys { totalCount edges { node { name type enabled identifier } } } } } }
                  keys { totalCount edges { node { name type enabled identifier customMetadata { key value } } } }
                  collections { totalCount } } }'
         )['getClassificationstoreConfiguration'];
@@ -238,9 +253,10 @@ class ConfigurationQueryBuilderTest extends Unit
         $this->created[] = $label;
 
         $data = $this->run(
-            '{ getClassificationstoreConfiguration(id: ' . $store->getId() . ') {
+            self::QUERY_BY_ID . $store->getId() . ') {
                  subGroups { totalCount edges { cursor node { name labels { language } } } }
-                 collections { edges { node { groups { totalCount edges { node { name labels { language title description } } } } } } } } }'
+                 collections { edges { node { groups { totalCount edges {
+                     node { name labels { language title description } } } } } } } } }'
         )['getClassificationstoreConfiguration'];
 
         $this->assertSame(1, $data['subGroups']['totalCount']);
@@ -257,7 +273,8 @@ class ConfigurationQueryBuilderTest extends Unit
 
     public function testAMissingStoreIdIsNull(): void
     {
-        $this->assertNull($this->run('{ getClassificationstoreConfiguration(id: 2147483646) { name } }')['getClassificationstoreConfiguration']);
+        $data = $this->run(self::QUERY_BY_ID . '2147483646) { name } }');
+        $this->assertNull($data['getClassificationstoreConfiguration']);
     }
 
     public function testFirstAndAfterReachTheRestWhileTotalCountCountsAll(): void
@@ -267,7 +284,7 @@ class ConfigurationQueryBuilderTest extends Unit
             $this->key($store, 'cs-page-' . $name, 'input', true);
         }
 
-        $page = static fn (int $after) => '{ getClassificationstoreConfiguration(id: ' . $store->getId()
+        $page = static fn (int $after) => self::QUERY_BY_ID . $store->getId()
             . ') { keys(first: 2, after: ' . $after . ') { totalCount edges { cursor node { name } } } } }';
 
         $first = $this->run($page(0))['getClassificationstoreConfiguration']['keys'];
@@ -352,7 +369,15 @@ class ConfigurationQueryBuilderTest extends Unit
         return $group;
     }
 
-    private function key(StoreConfig $store, string $name, string $type, bool $enabled, ?string $identifier = null, ?array $metadata = null, bool $withoutIdentifier = false): KeyConfig
+    private function key(
+        StoreConfig $store,
+        string $name,
+        string $type,
+        bool $enabled,
+        ?string $identifier = null,
+        ?array $metadata = null,
+        bool $withoutIdentifier = false,
+    ): KeyConfig
     {
         $key = new KeyConfig();
         $key->setStoreId($store->getId());

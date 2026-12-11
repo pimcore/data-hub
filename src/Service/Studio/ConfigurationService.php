@@ -417,8 +417,22 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
             $this->createSpecialEntitySetting('object_folder', true, true, true, true, $specialEntities),
             $this->createTranslationSpecialEntitySetting('translation', $specialEntities),
             $this->createTranslationSpecialEntitySetting('translation_listing', $specialEntities),
-            $this->createSpecialEntitySetting('classificationstore_configuration', true, false, false, false, $specialEntities),
-            $this->createSpecialEntitySetting('classificationstore_custom_metadata', true, false, false, false, $specialEntities),
+            $this->createSpecialEntitySetting(
+                'classificationstore_configuration',
+                true,
+                false,
+                false,
+                false,
+                $specialEntities,
+            ),
+            $this->createSpecialEntitySetting(
+                'classificationstore_custom_metadata',
+                true,
+                false,
+                false,
+                false,
+                $specialEntities,
+            ),
         ];
     }
 

@@ -383,10 +383,11 @@ class GraphQlConfigPolicyTest extends Unit
     public function testTheClassificationStoreFlagsAreProposableAndAnUnknownNameStillIsNot(): void
     {
         foreach (['classificationstore_configuration', 'classificationstore_custom_metadata'] as $name) {
-            $this->assertSame([], $this->policy()->problems([
+            $state = [
                 'general' => ['name' => 'no-such-endpoint'],
                 'schema' => ['specialEntities' => [$name => ['read' => true]]],
-            ], false), $name);
+            ];
+            $this->assertSame([], $this->policy()->problems($state, false), $name);
         }
 
         $problems = $this->policy()->problems([
@@ -440,7 +441,8 @@ class GraphQlConfigPolicyTest extends Unit
         $state['schema']['specialEntities']['vendor_other_state'] = ['read' => true];
         $this->assertSame(
             ['schema.specialEntities.vendor_other_state is not a generic type; use document, document_folder, asset, '
-                . 'asset_folder, asset_listing, object_folder, translation, translation_listing, classificationstore_configuration, classificationstore_custom_metadata.'],
+                . 'asset_folder, asset_listing, object_folder, translation, translation_listing, '
+                . 'classificationstore_configuration, classificationstore_custom_metadata.'],
             $this->policy()->problems($state, false),
         );
     }

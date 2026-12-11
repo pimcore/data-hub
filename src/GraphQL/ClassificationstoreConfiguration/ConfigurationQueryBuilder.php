@@ -89,7 +89,9 @@ final class ConfigurationQueryBuilder
         return [
             self::FIELD_GET => [
                 'name' => self::FIELD_GET,
-                'args' => ['id' => ['type' => Type::nonNull(Type::int()), self::DESCRIPTION => 'The numeric id of the store']],
+                'args' => [
+                    'id' => ['type' => Type::nonNull(Type::int()), self::DESCRIPTION => 'The numeric id of the store'],
+                ],
                 'type' => $store,
                 self::RESOLVE => fn ($value, array $args) => $this->resolver->getStore($args['id']),
             ],
@@ -133,7 +135,10 @@ final class ConfigurationQueryBuilder
         $fields = $extra + [
             'id' => ['type' => Type::int(), self::RESOLVE => static fn ($entity) => $entity->getId()],
             'name' => ['type' => Type::string(), self::RESOLVE => static fn ($entity) => $entity->getName()],
-            self::DESCRIPTION => ['type' => Type::string(), self::RESOLVE => static fn ($entity) => $entity->getDescription()],
+            self::DESCRIPTION => [
+                'type' => Type::string(),
+                self::RESOLVE => static fn ($entity) => $entity->getDescription(),
+            ],
             'labels' => [
                 'type' => Type::listOf(Type::nonNull($labelRow)),
                 self::RESOLVE => fn ($entity) => $this->resolver->labels($labelType, $entity->getId()),

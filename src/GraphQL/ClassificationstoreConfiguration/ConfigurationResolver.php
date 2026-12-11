@@ -49,7 +49,14 @@ final class ConfigurationResolver
 
     public function stores(array $args): array
     {
-        return $this->page(self::STORES, '1 = 1', [], $args, LabelEntityType::Store, static fn (int $id) => StoreConfig::getById($id));
+        return $this->page(
+            self::STORES,
+            '1 = 1',
+            [],
+            $args,
+            LabelEntityType::Store,
+            static fn (int $id) => StoreConfig::getById($id),
+        );
     }
 
     public function collections(StoreConfig $store, array $args): array
@@ -106,7 +113,8 @@ final class ConfigurationResolver
     public function collectionGroups(CollectionConfig $collection, array $args): array
     {
         return $this->page(
-            GroupConfig\Dao::TABLE_NAME_GROUPS . ' t INNER JOIN ' . CollectionGroupRelation\Dao::TABLE_NAME_RELATIONS . ' r ON r.groupId = t.id',
+            GroupConfig\Dao::TABLE_NAME_GROUPS . ' t INNER JOIN '
+                . CollectionGroupRelation\Dao::TABLE_NAME_RELATIONS . ' r ON r.groupId = t.id',
             'r.colId = ?',
             [$collection->getId()],
             $args,
@@ -118,7 +126,8 @@ final class ConfigurationResolver
     public function groupKeys(GroupConfig $group, array $args): array
     {
         return $this->page(
-            KeyConfig\Dao::TABLE_NAME_KEYS . ' t INNER JOIN ' . KeyGroupRelation\Dao::TABLE_NAME_RELATIONS . ' r ON r.keyId = t.id',
+            KeyConfig\Dao::TABLE_NAME_KEYS . ' t INNER JOIN '
+                . KeyGroupRelation\Dao::TABLE_NAME_RELATIONS . ' r ON r.keyId = t.id',
             'r.groupId = ?',
             [$group->getId()],
             $args,
@@ -209,7 +218,14 @@ final class ConfigurationResolver
      * @param array<int, mixed> $params
      * @param callable(int): ?object $load
      */
-    private function page(string $from, string $where, array $params, array $args, LabelEntityType $type, callable $load): array
+    private function page(
+        string $from,
+        string $where,
+        array $params,
+        array $args,
+        LabelEntityType $type,
+        callable $load,
+    ): array
     {
         $db = Db::get();
         $total = (int) $db->fetchOne('SELECT COUNT(*) FROM ' . $from . ' WHERE ' . $where, $params);
