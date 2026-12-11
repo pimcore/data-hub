@@ -36,15 +36,21 @@ final class ConfigurationQueryBuilder
 
     private const RESOLVE = 'resolve';
 
-    private const FIRST_AFTER = [
-        'first' => ['type' => Type::int()],
-        'after' => ['type' => Type::int()],
-    ];
-
     public function __construct(
         private readonly ConfigurationResolver $resolver,
         private readonly bool $customMetadata
     ) {
+    }
+
+    /**
+     * @return array<string, array<string, mixed>>
+     */
+    private function firstAfter(): array
+    {
+        return [
+            'first' => ['type' => Type::int()],
+            'after' => ['type' => Type::int()],
+        ];
     }
 
     /**
@@ -63,7 +69,7 @@ final class ConfigurationQueryBuilder
             'identifier' => $this->identifierField(),
             'keys' => [
                 'type' => $keys,
-                'args' => self::FIRST_AFTER,
+                'args' => $this->firstAfter(),
                 self::RESOLVE => fn ($group, array $args) => $this->resolver->groupKeys($group, $args),
             ],
         ]);
@@ -72,7 +78,7 @@ final class ConfigurationQueryBuilder
         $collection = $this->entity('Collection', LabelEntityType::Collection, [
             'groups' => [
                 'type' => $groups,
-                'args' => self::FIRST_AFTER,
+                'args' => $this->firstAfter(),
                 self::RESOLVE => fn ($collection, array $args) => $this->resolver->collectionGroups($collection, $args),
             ],
         ]);
@@ -99,7 +105,7 @@ final class ConfigurationQueryBuilder
             ],
             self::FIELD_LISTING => [
                 'name' => self::FIELD_LISTING,
-                'args' => self::FIRST_AFTER,
+                'args' => $this->firstAfter(),
                 'type' => $this->connection('Store', $store),
                 self::RESOLVE => fn ($value, array $args) => $this->resolver->stores($args),
             ],
@@ -115,7 +121,7 @@ final class ConfigurationQueryBuilder
     {
         return [
             'type' => $connection,
-            'args' => self::FIRST_AFTER,
+            'args' => $this->firstAfter(),
             self::RESOLVE => fn ($store, array $args) => $this->resolver->$method($store, $args),
         ];
     }
