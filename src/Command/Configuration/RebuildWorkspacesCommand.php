@@ -45,28 +45,20 @@ final class RebuildWorkspacesCommand extends AbstractCommand
      */
     protected function execute(InputInterface $input, OutputInterface $output): int
     {
-        $list = [];
-        $options = $input->getOption('configs');
-        if ($options) {
-            $configs = explode(',', $options);
-            foreach ($configs as $configFromOption) {
-                $config = Configuration::getByName($configFromOption);
-                if (!$config) {
-                    $this->output->writeln('<error>Config ' . $configFromOption . ': Not found.</error>');
-                } else {
-                    $list[] = $config;
-                }
-            }
-        } else {
-            $list = Configuration::getList();
-        }
+        $list = $this->resolveConfigurations($input->getOption('configs'));
 
         foreach ($list as $config) {
             $configName = $config->getName();
             $this->output->writeln("Config $configName: Processing ...");
             $workspaces = $config->getConfiguration()['workspaces'] ?? null;
             if (isset($workspaces) === true && count($workspaces) > 0) {
-                $workspaces = WorkspaceHelper::cleanupWorkspaces($workspaces);
+                $workspaces = WorkspaceHelper::cleanupWorkspaces($workspaces, $unresolved);
+                foreach ($unresolved as $missing) {
+                    $this->output->writeln(
+                        "<comment>Config $configName: No {$missing['type']} for workspace path "
+                        . "'{$missing['path']}', the workspace is not saved.</comment>"
+                    );
+                }
                 WorkspaceHelper::saveWorkspaces($config, $workspaces);
                 $this->output->writeln("Config $configName: Workspaces saved.");
             } else {
@@ -75,5 +67,27 @@ final class RebuildWorkspacesCommand extends AbstractCommand
         }
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * @return Configuration[]
+     */
+    private function resolveConfigurations(?string $option): array
+    {
+        if (!$option) {
+            return Configuration::getList();
+        }
+
+        $list = [];
+        foreach (explode(',', $option) as $name) {
+            $config = Configuration::getByName($name);
+            if ($config) {
+                $list[] = $config;
+            } else {
+                $this->output->writeln('<error>Config ' . $name . ': Not found.</error>');
+            }
+        }
+
+        return $list;
     }
 }

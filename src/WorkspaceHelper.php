@@ -20,6 +20,7 @@ use Pimcore\Bundle\DataHubBundle\GraphQL\Exception\NotAllowedException;
 use Pimcore\Cache;
 use Pimcore\Cache\RuntimeCache;
 use Pimcore\Db;
+use Pimcore\Db\Helper as DbHelper;
 use Pimcore\Model\DataObject;
 use Pimcore\Model\DataObject\OwnerAwareFieldInterface;
 use Pimcore\Model\Document;
@@ -42,11 +43,18 @@ final class WorkspaceHelper
     private const PERMISSION_DELETE = 'delete';
 
     /**
+     * @param array<string, mixed> $workspaces
+     * @param array<int, array{type: string, path: string}>|null $unresolved filled with the type and the path of each
+     *                                            configured path that no element has (such a workspace is dropped)
      *
-     * @return array
+     * @param-out array<int, array{type: string, path: string}> $unresolved
+     *
+     * @return array<string, mixed>
      */
-    public static function cleanupWorkspaces(array $workspaces)
+    public static function cleanupWorkspaces(array $workspaces, ?array &$unresolved = null): array
     {
+        $unresolved = [];
+
         foreach ($workspaces as $type => &$spaces) {
             if (!is_array($spaces)) {
                 continue;
@@ -58,6 +66,7 @@ final class WorkspaceHelper
                     continue;
                 }
 
+                $unresolved[] = ['type' => (string) $type, 'path' => (string) $space['cpath']];
                 unset($spaces[$spaceIndex]);
             }
 
@@ -140,6 +149,69 @@ final class WorkspaceHelper
         $configurationEntity->setConfiguration($configuration);
 
         return $configurationEntity;
+    }
+
+    /**
+     * Lets the workspace rows of all configurations follow an element whose path changed (or was deleted), straight
+     * in the database. They must not depend on the stored configuration: where that is not written (or not read
+     * back), it still holds the old paths.
+     *
+     * @internal
+     *
+     * @param string      $spaceType one of the MODIFY_SPACE_* constants
+     * @param string|null $newPath   the new path of the element, null when it was deleted
+     * @param Configuration[] $configurations the configurations whose permission caches are dropped afterwards
+     *
+     * @throws \Exception
+     */
+    public static function updateWorkspaceRows(
+        string $spaceType,
+        int $elementId,
+        string $oldPath,
+        ?string $newPath,
+        array $configurations
+    ): void {
+        $table = match ($spaceType) {
+            self::MODIFY_SPACE_OBJECT => Dao::TABLE_NAME_DATAOBJECT,
+            self::MODIFY_SPACE_ASSET => Dao::TABLE_NAME_ASSET,
+            self::MODIFY_SPACE_DOCUMENT => Dao::TABLE_NAME_DOCUMENT,
+            default => throw new \InvalidArgumentException('Unknown workspace type ' . $spaceType),
+        };
+
+        $db = Db::get();
+        $oldFolder = rtrim($oldPath, '/') . '/';
+        $below = DbHelper::escapeLike($oldFolder) . '%';
+
+        // cpath is case and accent insensitive, element paths are not: the folder is matched byte-exact (LIKE)
+        if ($newPath === null) {
+            $affected = (int) $db->executeStatement(
+                'DELETE FROM ' . $table . ' WHERE cid = :cid OR cpath LIKE BINARY :below',
+                ['cid' => $elementId, 'below' => $below]
+            );
+        } else {
+            $affected = (int) $db->executeStatement(
+                'UPDATE ' . $table . ' SET cpath = :newPath WHERE cid = :cid',
+                ['newPath' => $newPath, 'cid' => $elementId]
+            );
+            // only the leading folder changes, repeated segments further down stay as they are
+            $affected += (int) $db->executeStatement(
+                'UPDATE ' . $table . ' SET cpath = CONCAT(:newFolder, SUBSTRING(cpath, :offset))'
+                . ' WHERE cpath LIKE BINARY :below',
+                [
+                    'newFolder' => rtrim($newPath, '/') . '/',
+                    'offset' => mb_strlen($oldFolder, 'UTF-8') + 1,
+                    'below' => $below,
+                ]
+            );
+        }
+
+        if ($affected === 0) {
+            return;
+        }
+
+        foreach ($configurations as $configuration) {
+            self::clearLookupTables($configuration);
+        }
     }
 
     /**
