@@ -85,6 +85,8 @@ data-hub.schema.special.asset_listing: 'Liste d''Assets'
 data-hub.schema.special.object_folder: 'Dossier d''objets'
 data-hub.schema.special.translation: Traduction
 data-hub.schema.special.translation_listing: Liste de traductions
+data-hub.schema.special.classificationstore_configuration: Configuration du Classification Store
+data-hub.schema.special.classificationstore_custom_metadata: Métadonnées personnalisées du Classification Store
 data-hub.schema.operation-not-implemented: 'L''opération n''est pas implémentée'
 data-hub.open-in-tab: Ouvrir dans un onglet
 data-hub.label: Libellé

@@ -85,6 +85,8 @@ data-hub.schema.special.asset_listing: Asset-liste
 data-hub.schema.special.object_folder: Objektmappe
 data-hub.schema.special.translation: Oversettelse
 data-hub.schema.special.translation_listing: Oversettelsesliste
+data-hub.schema.special.classificationstore_configuration: Classification Store-konfigurasjon
+data-hub.schema.special.classificationstore_custom_metadata: Egendefinerte metadata for Classification Store
 data-hub.schema.operation-not-implemented: Operasjonen er ikke implementert
 data-hub.open-in-tab: Åpne i fane
 data-hub.label: Etikett
