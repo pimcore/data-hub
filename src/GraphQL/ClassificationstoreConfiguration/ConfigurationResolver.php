@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * This source file is available under the terms of the
  * Pimcore Open Core License (POCL)
@@ -55,7 +57,7 @@ final class ConfigurationResolver
             [],
             $args,
             LabelEntityType::Store,
-            static fn (int $id) => StoreConfig::getById($id),
+            fn (array $ids) => $this->byIds(new StoreConfig\Listing(), $ids),
         );
     }
 
@@ -67,7 +69,7 @@ final class ConfigurationResolver
             [$store->getId()],
             $args,
             LabelEntityType::Collection,
-            static fn (int $id) => CollectionConfig::getById($id)
+            fn (array $ids) => $this->byIds(new CollectionConfig\Listing(), $ids)
         );
     }
 
@@ -79,7 +81,7 @@ final class ConfigurationResolver
             [$store->getId()],
             $args,
             LabelEntityType::Group,
-            static fn (int $id) => GroupConfig::getById($id)
+            fn (array $ids) => $this->byIds(new GroupConfig\Listing(), $ids)
         );
     }
 
@@ -91,7 +93,7 @@ final class ConfigurationResolver
             [$store->getId()],
             $args,
             LabelEntityType::SubGroup,
-            static fn (int $id) => SubGroupConfig::getById($id)
+            fn (array $ids) => $this->byIds(new SubGroupConfig\Listing(), $ids)
         );
     }
 
@@ -106,7 +108,7 @@ final class ConfigurationResolver
             [$store->getId()],
             $args,
             LabelEntityType::Key,
-            static fn (int $id) => KeyConfig::getById($id)
+            fn (array $ids) => $this->keysByIds($ids)
         );
     }
 
@@ -119,7 +121,7 @@ final class ConfigurationResolver
             [$collection->getId()],
             $args,
             LabelEntityType::Group,
-            static fn (int $id) => GroupConfig::getById($id)
+            fn (array $ids) => $this->byIds(new GroupConfig\Listing(), $ids)
         );
     }
 
@@ -132,7 +134,7 @@ final class ConfigurationResolver
             [$group->getId()],
             $args,
             LabelEntityType::Key,
-            static fn (int $id) => KeyConfig::getById($id)
+            fn (array $ids) => $this->keysByIds($ids)
         );
     }
 
@@ -215,8 +217,40 @@ final class ConfigurationResolver
     }
 
     /**
+     * @param array<int, int> $ids
+     *
+     * @return array<int, object> by id
+     */
+    private function byIds(object $listing, array $ids): array
+    {
+        $listing->setCondition('`id` IN (' . implode(',', array_map('intval', $ids)) . ')');
+        $nodes = [];
+        foreach ($listing->load() as $node) {
+            $nodes[(int) $node->getId()] = $node;
+        }
+
+        return $nodes;
+    }
+
+    /**
+     * The core key listing returns only enabled or only disabled keys, so both are read.
+     *
+     * @param array<int, int> $ids
+     *
+     * @return array<int, KeyConfig> by id
+     */
+    private function keysByIds(array $ids): array
+    {
+        $enabled = new KeyConfig\Listing();
+        $disabled = new KeyConfig\Listing();
+        $disabled->setIncludeDisabled(true);
+
+        return $this->byIds($enabled, $ids) + $this->byIds($disabled, $ids);
+    }
+
+    /**
      * @param array<int, mixed> $params
-     * @param callable(int): ?object $load
+     * @param callable(array<int, int>): array<int, object> $load
      */
     private function page(
         string $from,
@@ -237,9 +271,11 @@ final class ConfigurationResolver
             $params
         );
 
+        // one listing query for the whole page, instead of one model query per edge
+        $nodes = $ids === [] ? [] : $load(array_map('intval', $ids));
         $edges = [];
         foreach ($ids as $id) {
-            $node = $load((int) $id);
+            $node = $nodes[(int) $id] ?? null;
             if ($node !== null) {
                 $edges[] = ['cursor' => $type->value . '-' . $id, 'node' => $node];
             }

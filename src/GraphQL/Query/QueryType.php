@@ -40,9 +40,9 @@ final class QueryType extends ObjectType
     use ServiceTrait;
     use PermissionInfoTrait;
 
-    public const CS_CONFIGURATION = 'classificationstore_configuration';
+    private const CS_CONFIGURATION = 'classificationstore_configuration';
 
-    public const CS_CUSTOM_METADATA = 'classificationstore_custom_metadata';
+    private const CS_CUSTOM_METADATA = 'classificationstore_custom_metadata';
 
     /**
      * @var EventDispatcherInterface

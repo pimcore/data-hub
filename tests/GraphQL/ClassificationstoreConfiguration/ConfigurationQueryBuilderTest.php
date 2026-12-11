@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * This source file is available under the terms of the
  * Pimcore Open Core License (POCL)
@@ -189,7 +191,7 @@ class ConfigurationQueryBuilderTest extends Unit
         $label->save();
         $this->created[] = $label;
 
-        $data = $this->run(
+        $data = $this->execute(
             self::QUERY_BY_ID . $store->getId() . ') {
                  groups { totalCount edges { node { id identifier customMetadata { key value }
                      labels { language title description }
@@ -252,7 +254,7 @@ class ConfigurationQueryBuilderTest extends Unit
         $label->save();
         $this->created[] = $label;
 
-        $data = $this->run(
+        $data = $this->execute(
             self::QUERY_BY_ID . $store->getId() . ') {
                  subGroups { totalCount edges { cursor node { name labels { language } } } }
                  collections { edges { node { groups { totalCount edges {
@@ -273,7 +275,7 @@ class ConfigurationQueryBuilderTest extends Unit
 
     public function testAMissingStoreIdIsNull(): void
     {
-        $data = $this->run(self::QUERY_BY_ID . '2147483646) { name } }');
+        $data = $this->execute(self::QUERY_BY_ID . '2147483646) { name } }');
         $this->assertNull($data['getClassificationstoreConfiguration']);
     }
 
@@ -287,8 +289,8 @@ class ConfigurationQueryBuilderTest extends Unit
         $page = static fn (int $after) => self::QUERY_BY_ID . $store->getId()
             . ') { keys(first: 2, after: ' . $after . ') { totalCount edges { cursor node { name } } } } }';
 
-        $first = $this->run($page(0))['getClassificationstoreConfiguration']['keys'];
-        $second = $this->run($page(2))['getClassificationstoreConfiguration']['keys'];
+        $first = $this->execute($page(0))['getClassificationstoreConfiguration']['keys'];
+        $second = $this->execute($page(2))['getClassificationstoreConfiguration']['keys'];
 
         $this->assertSame(3, $first['totalCount']);
         $this->assertSame(3, $second['totalCount']);
@@ -308,7 +310,7 @@ class ConfigurationQueryBuilderTest extends Unit
         return $schema->getType($name);
     }
 
-    private function run(string $query): array
+    private function execute(string $query): array
     {
         $result = GraphQL::executeQuery($this->schema(true), $query)->toArray();
         $this->assertArrayNotHasKey('errors', $result, json_encode($result['errors'] ?? []));

@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * This source file is available under the terms of the
  * Pimcore Open Core License (POCL)
@@ -24,9 +26,9 @@ use Pimcore\Model\DataObject\Classificationstore\LabelEntityType;
  */
 final class ConfigurationQueryBuilder
 {
-    public const FIELD_GET = 'getClassificationstoreConfiguration';
+    private const FIELD_GET = 'getClassificationstoreConfiguration';
 
-    public const FIELD_LISTING = 'getClassificationstoreConfigurationListing';
+    private const FIELD_LISTING = 'getClassificationstoreConfigurationListing';
 
     private const PREFIX = 'ClassificationstoreConfig';
 
