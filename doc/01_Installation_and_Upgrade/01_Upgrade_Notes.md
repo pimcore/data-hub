@@ -6,6 +6,9 @@ description: Breaking changes and migration steps per release.
 # Upgrade Notes
 
 ## Upgrade to 2026.4.0
+- [GraphQL] The `domain` argument of `getTranslation` only accepts translation domains registered in
+`pimcore.translations.domains` (with an existing translations table), like `getTranslationListing`. Any other value is
+rejected with the error `Unknown translation domain` instead of resolving to an empty result.
 
 ### Studio
 - A column configuration re-saved through the column editor now stores the field's type where it stored the field's name, and no type at all for a column whose field the class no longer offers. This can change the shape of a published export and require a reindex for the columns affected; configurations that are not re-saved are unchanged.
