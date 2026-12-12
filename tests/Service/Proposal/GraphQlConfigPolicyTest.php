@@ -14,6 +14,8 @@ declare(strict_types=1);
 
 namespace Pimcore\Bundle\DataHubBundle\Tests\Service\Proposal;
 
+use function array_filter;
+use function array_values;
 use Codeception\Test\Unit;
 use LogicException;
 use Pimcore\Bundle\DataHubBundle\ConfigEvents;
@@ -23,6 +25,7 @@ use Pimcore\Bundle\DataHubBundle\Model\SpecialEntitySetting;
 use Pimcore\Bundle\DataHubBundle\Proposal\ConfigDocument;
 use Pimcore\Bundle\DataHubBundle\Proposal\GraphQl\GraphQlConfigPolicy;
 use Pimcore\Bundle\DataHubBundle\Service\Studio\ConfigurationServiceInterface;
+use function str_contains;
 use Symfony\Component\EventDispatcher\EventDispatcher;
 
 class GraphQlConfigPolicyTest extends Unit
@@ -209,6 +212,47 @@ class GraphQlConfigPolicyTest extends Unit
         $this->assertSame(
             ['"NoSuchClass" is not the name of a data object class this installation has (schema.queryEntities).'],
             $problems,
+        );
+    }
+
+    public function testAKeyUnderSchemaThatIsNoSectionIsRefusedNamingIt(): void
+    {
+        $problems = $this->policy()->problems([
+            'general' => ['name' => 'no-such-endpoint'],
+            'schema' => [
+                'Manufacturer' => ['id' => 'Manufacturer', 'columnConfig' => []],
+                'queryEntities' => [],
+                'mutationEntities' => [],
+                'specialEntities' => ['asset' => ['read' => true]],
+            ],
+        ], true);
+
+        $this->assertSame(
+            ['schema.Manufacturer is not a schema section; the schema holds only queryEntities, mutationEntities, '
+                . 'specialEntities, so a class goes under schema.queryEntities.'],
+            $this->schemaSectionProblems($problems),
+        );
+    }
+
+    public function testAnEditIsRefusedOnlyForASchemaKeyItAdds(): void
+    {
+        // stored before the check existed; the endpoint's own, not the proposal's
+        $this->store(GraphQlConfigPolicy::CONFIG_TYPE, [
+            'general' => [],
+            'schema' => ['queryEntities' => [], 'legacy' => ['kept' => true]],
+        ]);
+
+        $state = [
+            'general' => ['name' => self::STORED, 'description' => 'changed'],
+            'schema' => ['queryEntities' => [], 'legacy' => ['kept' => true]],
+        ];
+        $this->assertSame([], $this->schemaSectionProblems($this->policy()->problems($state, false)));
+
+        $state['schema']['Manufacturer'] = ['id' => 'Manufacturer'];
+        $this->assertSame(
+            ['schema.Manufacturer is not a schema section; the schema holds only queryEntities, mutationEntities, '
+                . 'specialEntities, so a class goes under schema.queryEntities.'],
+            $this->schemaSectionProblems($this->policy()->problems($state, false)),
         );
     }
 
@@ -462,6 +506,19 @@ class GraphQlConfigPolicyTest extends Unit
         $document['general'] += ['name' => self::STORED, 'type' => $type, 'path' => ''];
         $configuration = new Configuration($type, '', self::STORED, $document);
         $configuration->getDao()->save();
+    }
+
+    /**
+     * @param list<string> $problems
+     *
+     * @return list<string>
+     */
+    private function schemaSectionProblems(array $problems): array
+    {
+        return array_values(array_filter(
+            $problems,
+            static fn (string $problem): bool => str_contains($problem, 'is not a schema section'),
+        ));
     }
 
     private function policy(?EventDispatcher $events = null): GraphQlConfigPolicy
