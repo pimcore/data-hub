@@ -5,6 +5,11 @@ description: Breaking changes and migration steps per release.
 
 # Upgrade Notes
 
+## Upgrade to 2027.1.0
+
+### GraphQL
+- [Classification Store] Added: the `getClassificationstoreConfiguration` and `getClassificationstoreConfigurationListing` root queries, which publish the store configuration (collections, groups, sub groups, keys, their labels and custom metadata) and are switched on per endpoint by the new `Classification Store Configuration` and `Classification Store Custom Metadata` read settings. Both settings are off by default, so existing endpoints and queries are not affected. See [Classification Store Configuration](../10_GraphQL/04_Query/12_Classification_Store_Configuration.md).
+
 ## Upgrade to 2026.4.0
 
 ### Studio
@@ -18,7 +23,6 @@ description: Breaking changes and migration steps per release.
 - Classification Store groups and keys now publish their configuration `identifier` next to `id`. This is a purely additive schema change; existing queries are not affected. `id` is deprecated on `csGroup`, on the `csFeature*` types and on `csFeatureInterface` and is removed in 2027.1, so introspection only lists it with `includeDeprecated: true`. See [Classification Store](../10_GraphQL/04_Query/11_Query_Samples/08_ClassificationStore.md).
 - Classification Store keys of the types previously omitted from `features` (images, links, geo types, relations and others) are now published there, and the `csFeature` union gains one member per type. This is a purely additive schema change; see [Classification Store](../10_GraphQL/04_Query/11_Query_Samples/08_ClassificationStore.md) for the types that remain unsupported.
 - Thumbnails of image editables with a user selected crop are now cropped. For a `document_editableImage` whose crop area was set in the editor, the thumbnail fields (`fullpath`, `data`, `srcset`, `dimensions` and `resolutions` with a `thumbnail` argument) apply that area, the way the frontend does. Without a `thumbnail` argument `fullpath` still returns the original image. Clients that already read the `crop` field and crop the thumbnail themselves must stop doing so, otherwise the crop is applied twice. The `resolutions` of a `srcset` entry now follow the requested `format` argument like the `srcset` urls do (before they were always in the original format).
-- [Classification Store] Added: the `getClassificationstoreConfiguration` and `getClassificationstoreConfigurationListing` root queries, which publish the store configuration (collections, groups, sub groups, keys, their labels and custom metadata) and are switched on per endpoint by the new `Classification Store Configuration` and `Classification Store Custom Metadata` read settings. Both settings are off by default, so existing endpoints and queries are not affected. See [Classification Store Configuration](../10_GraphQL/04_Query/12_Classification_Store_Configuration.md).
 - [Classification Store] Added: GraphQL now supports the Classification Store, its qualified values (language, variant, position) can be read and written, and a store field is writable through the mutation.
 - Classification Store keys of the types `numericRange`, `quantityValueRange`, `dateRange`, `table` and `user` are now published in `features` and accepted by the mutation, each as one new member of the `csFeature` union. `password` and `encryptedField` keys stay unpublished and unwritable. This is a purely additive schema change; existing queries are not affected. See [Classification Store](../10_GraphQL/04_Query/11_Query_Samples/08_ClassificationStore.md).
 
