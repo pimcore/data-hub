@@ -59,6 +59,22 @@ class TranslationGetterTest extends Unit
         }
     }
 
+    public function testEmptyStringDomainIsRejected(): void
+    {
+        $resolver = new QueryType(new EventDispatcher());
+
+        $this->expectException(ClientSafeException::class);
+        $resolver->resolveTranslationGetter(null, ['key' => 'admin', 'domain' => '']);
+    }
+
+    public function testNullDomainFallsBackToDefault(): void
+    {
+        $resolver = new QueryType(new EventDispatcher());
+        $key = 'datahub-nonexistent-key-' . uniqid();
+
+        $this->assertSame([], $resolver->resolveTranslationGetter(null, ['key' => $key, 'domain' => null]));
+    }
+
     public function testDefaultAndMessagesDomainStillWork(): void
     {
         $resolver = new QueryType(new EventDispatcher());
