@@ -85,6 +85,8 @@ data-hub.schema.special.asset_listing: Lista assetów
 data-hub.schema.special.object_folder: Folder obiektów
 data-hub.schema.special.translation: Tłumaczenie
 data-hub.schema.special.translation_listing: Lista tłumaczeń
+data-hub.schema.special.classificationstore_configuration: Konfiguracja Classification Store
+data-hub.schema.special.classificationstore_custom_metadata: Metadane niestandardowe Classification Store
 data-hub.schema.operation-not-implemented: Operacja nie jest zaimplementowana
 data-hub.open-in-tab: Otwórz w karcie
 data-hub.label: Etykieta

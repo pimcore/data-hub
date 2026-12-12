@@ -265,6 +265,29 @@ class GraphQlConfigPolicyTest extends Unit
         $this->assertSame([], $problems);
     }
 
+    /**
+     * @dataProvider classificationStoreFlags
+     */
+    public function testTheClassificationStoreFlagsAreProposableOnAStoredEndpoint(string $flag): void
+    {
+        $this->store(GraphQlConfigPolicy::CONFIG_TYPE, ['general' => [], 'schema' => ['specialEntities' => []]]);
+
+        $problems = $this->policy()->problems([
+            'general' => ['name' => self::STORED, 'description' => 'changed'],
+            'schema' => ['specialEntities' => [$flag => ['read' => true]]],
+        ], false);
+
+        $this->assertSame([], $problems);
+    }
+
+    public static function classificationStoreFlags(): array
+    {
+        return [
+            'configuration' => ['classificationstore_configuration'],
+            'custom metadata' => ['classificationstore_custom_metadata'],
+        ];
+    }
+
     public function testAWorkspaceTheSaveWouldDropIsRefused(): void
     {
         $problems = $this->policy()->problems([
@@ -357,6 +380,26 @@ class GraphQlConfigPolicyTest extends Unit
         );
     }
 
+    public function testTheClassificationStoreFlagsAreProposableAndAnUnknownNameStillIsNot(): void
+    {
+        foreach (['classificationstore_configuration', 'classificationstore_custom_metadata'] as $name) {
+            $state = [
+                'general' => ['name' => 'no-such-endpoint'],
+                'schema' => ['specialEntities' => [$name => ['read' => true]]],
+            ];
+            $this->assertSame([], $this->policy()->problems($state, false), $name);
+        }
+
+        $problems = $this->policy()->problems([
+            'general' => ['name' => 'no-such-endpoint'],
+            'schema' => ['specialEntities' => ['classificationstore_unknown' => ['read' => true]]],
+        ], false);
+
+        $this->problemContaining('schema.specialEntities.classificationstore_unknown is not a generic type', $problems);
+        $this->problemContaining('classificationstore_configuration', $problems);
+        $this->problemContaining('classificationstore_custom_metadata', $problems);
+    }
+
     public function testAGenericTypeAListenerAddsIsProposable(): void
     {
         $events = new EventDispatcher();
@@ -398,7 +441,8 @@ class GraphQlConfigPolicyTest extends Unit
         $state['schema']['specialEntities']['vendor_other_state'] = ['read' => true];
         $this->assertSame(
             ['schema.specialEntities.vendor_other_state is not a generic type; use document, document_folder, asset, '
-                . 'asset_folder, asset_listing, object_folder, translation, translation_listing.'],
+                . 'asset_folder, asset_listing, object_folder, translation, translation_listing, '
+                . 'classificationstore_configuration, classificationstore_custom_metadata.'],
             $this->policy()->problems($state, false),
         );
     }
