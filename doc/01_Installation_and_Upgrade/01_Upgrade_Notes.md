@@ -1,5 +1,10 @@
 # Upgrade Notes
 
+## 1.9.10
+- [GraphQL] The `domain` argument of `getTranslation` only accepts translation domains registered in
+`pimcore.translations.domains` (with an existing translations table), like `getTranslationListing`. Any other value is
+rejected with the error `Unknown translation domain` instead of resolving to an empty result.
+
 ## 1.9.8
 - [GraphQL] Mutations now only act on the element type they were generated for. `update<Class>` / `delete<Class>`
 only update or delete data objects (and variants) of `<Class>`; for objects of other classes or for object folders
