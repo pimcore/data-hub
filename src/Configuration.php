@@ -346,7 +346,7 @@ class Configuration extends AbstractModel
     {
         $schema = $this->configuration['schema'] ?? null;
 
-        return $schema ? $schema['specialEntities'] : [];
+        return $schema ? ($schema['specialEntities'] ?? []) : [];
     }
 
     public function getMutationEntities(): array

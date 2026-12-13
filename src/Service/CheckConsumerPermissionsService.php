@@ -25,7 +25,8 @@ final class CheckConsumerPermissionsService
     public function performSecurityCheck(Request $request, Configuration $configuration): bool
     {
         $securityConfig = $configuration->getSecurityConfig();
-        if ($securityConfig['method'] === Configuration::SECURITYCONFIG_AUTH_APIKEY) {
+        // an endpoint without security (a new one an agent proposed) is refused until a person sets it
+        if (($securityConfig['method'] ?? null) === Configuration::SECURITYCONFIG_AUTH_APIKEY) {
             $apiKey = $request->headers->get('apikey');
             if (empty($apiKey)) {
                 $apiKey = $request->headers->get(static::TOKEN_HEADER);
@@ -33,10 +34,11 @@ final class CheckConsumerPermissionsService
             if (empty($apiKey)) {
                 $apiKey = $request->query->getString('apikey');
             }
-            if (is_array($securityConfig['apikey'])) {
-                return in_array($apiKey, $securityConfig['apikey']);
+            $allowed = $securityConfig['apikey'] ?? [];
+            if (is_array($allowed)) {
+                return in_array($apiKey, $allowed);
             } else {
-                return $apiKey === $securityConfig['apikey'];
+                return $apiKey === $allowed;
             }
         }
 

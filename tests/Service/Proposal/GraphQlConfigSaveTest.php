@@ -19,9 +19,11 @@ use Pimcore\Bundle\DataHubBundle\Configuration;
 use Pimcore\Bundle\DataHubBundle\Configuration\Workspace\Dao as WorkspaceDao;
 use Pimcore\Bundle\DataHubBundle\Installer;
 use Pimcore\Bundle\DataHubBundle\Proposal\GraphQl\GraphQlConfigPolicy;
+use Pimcore\Bundle\DataHubBundle\Service\CheckConsumerPermissionsService;
 use Pimcore\Bundle\DataHubBundle\Service\Studio\ConfigurationServiceInterface;
 use Pimcore\Bundle\DataHubBundle\WorkspaceHelper;
 use Pimcore\Db;
+use Symfony\Component\HttpFoundation\Request;
 use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
 
 /**
@@ -120,6 +122,22 @@ class GraphQlConfigSaveTest extends Unit
                 'asset' => ['read' => true, 'create' => false, 'update' => false, 'delete' => false],
             ],
             $stored['schema']['specialEntities'],
+        );
+    }
+
+    public function testANewEndpointWithoutGenericTypesOrSecurityRefusesAccess(): void
+    {
+        $this->policy()->save(self::NAME, [
+            'general' => ['name' => self::NAME, 'type' => 'graphql', 'active' => true],
+            'schema' => ['queryEntities' => ['Car' => ['id' => 'Car', 'name' => 'Car', 'columnConfig' => []]]],
+        ]);
+
+        $configuration = Configuration::getByName(self::NAME);
+        $this->assertNotNull($configuration);
+        $this->assertSame([], $configuration->getConfiguration()['schema']['specialEntities']);
+        $this->assertSame([], $configuration->getSpecialEntities());
+        $this->assertFalse(
+            (new CheckConsumerPermissionsService())->performSecurityCheck(new Request(), $configuration),
         );
     }
 

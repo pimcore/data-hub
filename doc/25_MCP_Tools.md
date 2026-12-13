@@ -34,6 +34,7 @@ They reach a caller in one of two ways:
 - **Withheld fields:** `get_graphql_config` leaves out `security`, `permissions` and names them under `withheld`;
   `propose_graphql_config` refuses a proposal that carries them. They hold the API keys and the authentication settings,
   and decide who may approve a proposal; a person changes them in the Data Hub editor.
+  A new configuration has no security settings, so its endpoint refuses every request (403) until a person sets them.
 
 The read and propose logic these tools share (`ConfigProposalTools`) is used by the Data Hub adapters as well; each
 adapter bundle documents its own tools.
