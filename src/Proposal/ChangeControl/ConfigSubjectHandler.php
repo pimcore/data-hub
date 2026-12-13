@@ -130,7 +130,7 @@ final readonly class ConfigSubjectHandler implements SubjectHandlerInterface
         if ($stored !== null && $stored->getType() !== $this->policy->configType()) {
             // names are unique across adapters: saving here would overwrite another adapter's configuration
             throw InvalidChangeException::because(sprintf(
-                'Refusing to apply a %s to "%s": that name belongs to a %s configuration.',
+                'Refusing to apply this %s to "%s": that name belongs to a %s configuration.',
                 $this->policy->noun(),
                 $name,
                 $stored->getType(),
