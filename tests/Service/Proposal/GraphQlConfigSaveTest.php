@@ -127,6 +127,10 @@ class GraphQlConfigSaveTest extends Unit
 
     public function testANewEndpointWithoutGenericTypesOrSecurityRefusesAccess(): void
     {
+        // as an approval creates a new endpoint: empty, so no stored security from setUp
+        Configuration::getByName(self::NAME)?->getDao()->delete();
+        (new Configuration('graphql', '', self::NAME))->save();
+
         $this->policy()->save(self::NAME, [
             'general' => ['name' => self::NAME, 'type' => 'graphql', 'active' => true],
             'schema' => ['queryEntities' => ['Car' => ['id' => 'Car', 'name' => 'Car', 'columnConfig' => []]]],
@@ -136,6 +140,7 @@ class GraphQlConfigSaveTest extends Unit
         $this->assertNotNull($configuration);
         $this->assertSame([], $configuration->getConfiguration()['schema']['specialEntities']);
         $this->assertSame([], $configuration->getSpecialEntities());
+        $this->assertSame([], $configuration->getSecurityConfig());
         $this->assertFalse(
             (new CheckConsumerPermissionsService())->performSecurityCheck(new Request(), $configuration),
         );

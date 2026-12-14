@@ -138,7 +138,7 @@ class CheckConsumerPermissionsServiceTest extends Unit
     /**
      * A new endpoint from an agent proposal has no security section until a person sets one.
      */
-    public function testSecurityCheckFailsWhenNoSecurityIsSet()
+    public function testSecurityCheckFailsWhenNoSecurityIsSet(): void
     {
         $configuration = $this->createMock(Configuration::class);
         $configuration->method('getSecurityConfig')->willReturn([]);
@@ -149,7 +149,7 @@ class CheckConsumerPermissionsServiceTest extends Unit
         $this->assertFalse($sut->performSecurityCheck($request, $configuration));
     }
 
-    public function testSecurityCheckFailsWhenTheApiKeyMethodHasNoKey()
+    public function testSecurityCheckFailsWhenTheApiKeyMethodHasNoKey(): void
     {
         $configuration = $this->createMock(Configuration::class);
         $configuration->method('getSecurityConfig')
