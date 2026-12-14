@@ -17,7 +17,16 @@ offers `keys`.
 ## Paging
 
 Every list of entities is a connection like `getTranslationListing`: `edges { cursor node }` and `totalCount`, with the
-arguments `first` and `after`. `after` is the number of entries to skip. Without `first` the whole list is returned.
+arguments `first` and `after`. `after` is the number of entries to skip.
+
+Without `first` a connection returns at most 100 edges, never the whole list; `totalCount` still counts every entry. There
+is no upper limit: a `first` above 100 is honoured. A `first` below 1 is refused with an error that names the argument.
+
+## Order
+
+The store listing and the `collections`, `groups`, `subGroups` and `keys` of a store are returned in ascending order of
+`id`. The `groups` of a collection and the `keys` of a group are returned in ascending order of the `sorter` of the
+assignment, entries with an equal sorter in ascending `id`. `first` and `after` page through that same order.
 
 ## Labels
 
@@ -33,8 +42,13 @@ string). The store has no such field.
 
 ## Identifiers and Keys
 
-Groups and keys have `identifier`, `null` if none is stored. A key has its `type` as stored, also for the types the
-value queries do not publish (e.g. `structuredTable`, `password`), and an `enabled` flag.
+Stores, collections, groups, sub groups and keys have `identifier`, `null` if none is stored. A key has its `type` as
+stored, also for the types the value queries do not publish (e.g. `structuredTable`, `password`), an `enabled` flag and
+`localized`: `true` for a localized key, `false` for a language independent one and `null` if the key leaves the decision
+to the flag of the class field.
+
+The edges of `keys` under a group carry `subGroup` next to `cursor` and `node`: the sub group of that assignment of the key
+to the group, `null` if it has none. The same key can report a different sub group in each group it belongs to.
 
 ##### Sample Request
 ```graphql

@@ -21,7 +21,9 @@ use GraphQL\Type\Schema;
 use Pimcore\Bundle\DataHubBundle\Configuration;
 use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration\ConfigurationQueryBuilder;
 use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration\ConfigurationResolver;
+use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration\StoreLoader;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Query\QueryType;
+use Pimcore\Db;
 use Pimcore\Model\DataObject\Classificationstore\CollectionConfig;
 use Pimcore\Model\DataObject\Classificationstore\CollectionGroupRelation;
 use Pimcore\Model\DataObject\Classificationstore\GroupConfig;
@@ -48,6 +50,12 @@ class ConfigurationQueryBuilderTest extends Unit
     private const IDENTIFIER = 'identifier';
 
     private const CUSTOM_METADATA = 'customMetadata';
+
+    private const FIRST = 'first';
+
+    private const SORTER_KEYS = 'cs-sorter-';
+
+    private const BY_ID_DESCRIPTION = 'In ascending order of id.';
 
     private const QUERY_BY_ID = '{ getClassificationstoreConfiguration(id: ';
 
@@ -76,6 +84,11 @@ class ConfigurationQueryBuilderTest extends Unit
         $this->assertTrue($query->hasField('getClassificationstoreConfiguration'));
         $this->assertTrue($query->hasField('getClassificationstoreConfigurationListing'));
 
+        $this->assertSame(
+            ['id'],
+            array_map(static fn ($arg) => $arg->name, $query->getField('getClassificationstoreConfiguration')->args)
+        );
+
         $listing = $query->getField('getClassificationstoreConfigurationListing');
         $this->assertSame(['first', 'after'], array_map(static fn ($arg) => $arg->name, $listing->args));
 
@@ -92,7 +105,8 @@ class ConfigurationQueryBuilderTest extends Unit
             $this->assertSame(['first', 'after'], array_map(static fn ($arg) => $arg->name, $definition->args), $field);
             $this->assertSame(['edges', 'totalCount'], $definition->getType()->getFieldNames(), $field);
             $edge = $definition->getType()->getField('edges')->getType()->getWrappedType();
-            $this->assertSame(['cursor', 'node'], $edge->getFieldNames(), $field);
+            $expected = $owner === self::GROUP ? ['cursor', 'node', 'subGroup'] : ['cursor', 'node'];
+            $this->assertSame($expected, $edge->getFieldNames(), $field);
             $this->assertSame('ClassificationstoreConfig' . $node, $edge->getField('node')->getType()->name, $field);
         }
         $this->assertSame(['edges', 'totalCount'], $listing->getType()->getFieldNames());
@@ -107,13 +121,17 @@ class ConfigurationQueryBuilderTest extends Unit
             $type = $this->type($schema, 'ClassificationstoreConfig' . $name);
             $this->assertTrue($type->hasField(self::CUSTOM_METADATA), $name);
         }
-        foreach (['Store', 'Collection', 'SubGroup'] as $name) {
-            $type = $this->type($schema, 'ClassificationstoreConfig' . $name);
-            $this->assertFalse($type->hasField(self::IDENTIFIER), $name);
-        }
-        foreach ([self::GROUP, self::KEY] as $name) {
+        foreach ([self::STORE, self::GROUP, self::KEY, 'ClassificationstoreConfigCollection', 'ClassificationstoreConfigSubGroup'] as $name) {
             $this->assertSame('String', $this->type($schema, $name)->getField(self::IDENTIFIER)->getType()->name);
         }
+    }
+
+    public function testAKeyPublishesItsLocalizedFlagAndNoTitle(): void
+    {
+        $key = $this->type($this->schema(true), self::KEY);
+
+        $this->assertSame('Boolean', $key->getField('localized')->getType()->name);
+        $this->assertFalse($key->hasField('title'));
     }
 
     public function testTwoEndpointsInOneProcessGetTheirOwnFieldSets(): void
@@ -298,9 +316,253 @@ class ConfigurationQueryBuilderTest extends Unit
         $this->assertSame(['cs-page-c'], array_column(array_column($second['edges'], 'node'), 'name'));
     }
 
+    public function testWithoutFirstAPageHoldsOneHundredEdgesAndFirstAboveThatIsHonoured(): void
+    {
+        $store = $this->fixtureStore();
+        for ($i = 0; $i < 103; $i++) {
+            $this->key($store, 'cs-bulk-' . $i, 'input', true);
+        }
+
+        $query = static fn (string $args) => self::QUERY_BY_ID . $store->getId()
+            . ') { keys' . $args . ' { totalCount edges { cursor } } } }';
+        $default = $this->execute($query(''))['getClassificationstoreConfiguration']['keys'];
+        $above = $this->execute($query('(first: 150)'))['getClassificationstoreConfiguration']['keys'];
+
+        $this->assertCount(100, $default['edges']);
+        $this->assertSame(103, $default['totalCount']);
+        $this->assertCount(103, $above['edges']);
+        $this->assertSame(103, $above['totalCount']);
+    }
+
+    /**
+     * @dataProvider pagedFieldProvider
+     */
+    public function testANonPositiveFirstIsAnErrorNamingTheArgument(string $selection): void
+    {
+        $store = $this->fixtureStore();
+        $collection = $this->save(new CollectionConfig(), $store, 'cs-first-collection');
+        $group = $this->save(new GroupConfig(), $store, 'cs-first-group');
+        $this->key($store, 'cs-first-key', 'input', true);
+        $this->relate($group, $this->key($store, 'cs-first-related', 'input', true));
+        $this->relateCollection($collection, $group);
+
+        foreach ([0, -5] as $first) {
+            $query = $selection === 'listing'
+                ? '{ getClassificationstoreConfigurationListing(first: ' . $first . ') { totalCount edges { cursor } } }'
+                : self::QUERY_BY_ID . $store->getId() . ') { ' . str_replace('FIRST', (string) $first, $selection) . ' } }';
+            $result = GraphQL::executeQuery($this->schema(true), $query)->toArray();
+
+            $this->assertArrayHasKey('errors', $result, $selection);
+            $this->assertStringContainsString(self::FIRST, $result['errors'][0]['message'], $selection);
+            $this->assertStringNotContainsString('"edges":[]', json_encode($result['data'] ?? []), $selection);
+        }
+    }
+
+    public function pagedFieldProvider(): array
+    {
+        $tail = '{ totalCount edges { cursor } }';
+
+        return [
+            'root listing' => ['listing'],
+            'store collections' => ['collections(first: FIRST) ' . $tail],
+            'store groups' => ['groups(first: FIRST) ' . $tail],
+            'store subGroups' => ['subGroups(first: FIRST) ' . $tail],
+            'store keys' => ['keys(first: FIRST) ' . $tail],
+            'collection groups' => ['collections { edges { node { groups(first: FIRST) ' . $tail . ' } } }'],
+            'group keys' => ['groups { edges { node { keys(first: FIRST) ' . $tail . ' } } }'],
+        ];
+    }
+
+    public function testTheOtherConnectionsComeBackInAscendingIdOrder(): void
+    {
+        $store = $this->fixtureStore();
+        foreach (['z', 'a', 'm'] as $name) {
+            $this->key($store, self::SORTER_KEYS . $name, 'input', true);
+            $this->save(new GroupConfig(), $store, self::SORTER_KEYS . 'group-' . $name);
+            $this->save(new CollectionConfig(), $store, self::SORTER_KEYS . 'collection-' . $name);
+            $this->subGroup($store, self::SORTER_KEYS . 'sub-' . $name);
+        }
+
+        $data = $this->execute(self::QUERY_BY_ID . $store->getId() . ') {
+            collections { edges { node { id } } } groups { edges { node { id } } }
+            subGroups { edges { node { id } } } keys { edges { node { id } } } } }')['getClassificationstoreConfiguration'];
+
+        foreach (['collections', 'groups', 'subGroups', 'keys'] as $field) {
+            $ids = array_column(array_column($data[$field]['edges'], 'node'), 'id');
+            $sorted = $ids;
+            sort($sorted);
+            $this->assertCount(3, $ids, $field);
+            $this->assertSame($sorted, $ids, $field);
+        }
+
+        $schema = $this->schema(true);
+        foreach (['collections', 'groups', 'subGroups', 'keys'] as $field) {
+            $this->assertSame(
+                self::BY_ID_DESCRIPTION,
+                $this->type($schema, self::STORE)->getField($field)->description,
+                $field
+            );
+        }
+        $this->assertSame(
+            self::BY_ID_DESCRIPTION,
+            $schema->getQueryType()->getField('getClassificationstoreConfigurationListing')->description
+        );
+    }
+
+    public function testGroupKeysAndCollectionGroupsFollowTheSorterOfTheAssignment(): void
+    {
+        $store = $this->fixtureStore();
+        $group = $this->save(new GroupConfig(), $store, 'cs-sorter-group');
+        $first = $this->key($store, self::SORTER_KEYS . 'first', 'input', true);
+        $second = $this->key($store, self::SORTER_KEYS . 'second', 'input', true);
+        $third = $this->key($store, self::SORTER_KEYS . 'third', 'input', true);
+        // inserted out of sorter order; the last two share a sorter and fall back to id
+        $this->relate($group, $third, 1);
+        $this->relate($group, $second, 5);
+        $this->relate($group, $first, 5);
+
+        $collection = $this->save(new CollectionConfig(), $store, 'cs-sorter-collection');
+        $other = $this->save(new GroupConfig(), $store, 'cs-sorter-other-group');
+        $this->relateCollection($collection, $group, 9);
+        $this->relateCollection($collection, $other, 2);
+
+        $page = static fn (string $args) => self::QUERY_BY_ID . $store->getId() . ') {
+            groups { edges { node { id keys' . $args . ' { totalCount edges { node { name } } } } } }
+            collections { edges { node { groups { edges { node { name } } } } } } } }';
+        $data = $this->execute($page(''))['getClassificationstoreConfiguration'];
+        $names = static fn (array $connection) => array_column(array_column($connection['edges'], 'node'), 'name');
+        $groups = array_column(array_column($data['groups']['edges'], 'node'), null, 'id');
+
+        $this->assertSame(
+            [self::SORTER_KEYS . 'third', self::SORTER_KEYS . 'first', self::SORTER_KEYS . 'second'],
+            $names($groups[$group->getId()]['keys'])
+        );
+        $this->assertSame(['cs-sorter-other-group', 'cs-sorter-group'], $names($data['collections']['edges'][0]['node']['groups']));
+
+        $paged = $this->execute($page('(first: 1, after: 1)'))['getClassificationstoreConfiguration'];
+        $pagedGroups = array_column(array_column($paged['groups']['edges'], 'node'), null, 'id');
+        $this->assertSame([self::SORTER_KEYS . 'first'], $names($pagedGroups[$group->getId()]['keys']));
+        $this->assertSame(3, $pagedGroups[$group->getId()]['keys']['totalCount']);
+    }
+
+    public function testIdentifierResolvesOnEveryTypeAndIsNullWhereNoneIsStored(): void
+    {
+        $store = $this->fixtureStore();
+        $collection = $this->save(new CollectionConfig(), $store, 'cs-ident-collection', 'datahub_cfg_collection');
+        $subGroup = $this->subGroup($store, 'cs-ident-subgroup');
+        $bare = new SubGroupConfig();
+        $bare->setStoreId($store->getId());
+        $bare->setName('cs-ident-bare');
+        $bare->getDao()->save();
+        array_unshift($this->created, $bare);
+
+        $data = $this->execute(self::QUERY_BY_ID . $store->getId() . ') { identifier
+            collections { edges { node { identifier } } }
+            subGroups { edges { node { name identifier } } } } }')['getClassificationstoreConfiguration'];
+
+        $this->assertSame($store->getIdentifier(), $data[self::IDENTIFIER]);
+        $this->assertSame('datahub_cfg_collection', $data['collections']['edges'][0]['node'][self::IDENTIFIER]);
+        $identifiers = array_column(array_column($data['subGroups']['edges'], 'node'), self::IDENTIFIER, 'name');
+        $this->assertSame($subGroup->getIdentifier(), $identifiers['cs-ident-subgroup']);
+        $this->assertNull($identifiers['cs-ident-bare']);
+
+        $bareCollection = new CollectionConfig();
+        $bareCollection->setStoreId($store->getId());
+        $bareCollection->setName('cs-ident-bare-collection');
+        // save() generates an identifier, so an entity that has none is only reachable through the DAO
+        $bareCollection->getDao()->save();
+        array_unshift($this->created, $bareCollection);
+
+        $bareStore = new StoreConfig();
+        $bareStore->setName('datahub-cs-config-bare-' . uniqid());
+        $bareStore->setEngine('document');
+        $bareStore->getDao()->save();
+        $this->created[] = $bareStore;
+
+        $bare = $this->execute(self::QUERY_BY_ID . $store->getId() . ') {
+            collections { edges { node { name identifier } } } } }')['getClassificationstoreConfiguration'];
+        $collectionIdentifiers = array_column(array_column($bare['collections']['edges'], 'node'), self::IDENTIFIER, 'name');
+        $this->assertSame('datahub_cfg_collection', $collectionIdentifiers['cs-ident-collection']);
+        $this->assertNull($collectionIdentifiers['cs-ident-bare-collection']);
+
+        $bareData = $this->execute(self::QUERY_BY_ID . $bareStore->getId() . ') { identifier } }')['getClassificationstoreConfiguration'];
+        $this->assertNull($bareData[self::IDENTIFIER]);
+    }
+
+    public function testALocalizedFlagKeepsItsThreeStates(): void
+    {
+        $store = $this->fixtureStore();
+        foreach (['yes' => true, 'no' => false, 'unset' => null] as $name => $localized) {
+            $key = $this->key($store, 'cs-localized-' . $name, 'input', true);
+            $key->setLocalized($localized);
+            $key->save();
+        }
+
+        $keys = $this->execute(self::QUERY_BY_ID . $store->getId() . ') { keys { edges { node { name localized } } } } }')
+            ['getClassificationstoreConfiguration']['keys'];
+        $byName = array_column(array_column($keys['edges'], 'node'), 'localized', 'name');
+
+        $this->assertTrue($byName['cs-localized-yes']);
+        $this->assertFalse($byName['cs-localized-no']);
+        $this->assertNull($byName['cs-localized-unset']);
+    }
+
+    public function testEachGroupKeyEdgeCarriesTheSubGroupOfItsOwnAssignment(): void
+    {
+        $store = $this->fixtureStore();
+        $north = $this->subGroup($store, 'cs-edge-north');
+        $south = $this->subGroup($store, 'cs-edge-south');
+        $groupA = $this->save(new GroupConfig(), $store, 'cs-edge-group-a');
+        $groupB = $this->save(new GroupConfig(), $store, 'cs-edge-group-b');
+        $shared = $this->key($store, 'cs-edge-shared', 'input', true);
+        $plain = $this->key($store, 'cs-edge-plain', 'input', true);
+        $this->relate($groupA, $shared, 1, $north->getIdentifier());
+        $this->relate($groupA, $plain, 2);
+        $this->relate($groupB, $shared, 1, $south->getIdentifier());
+
+        $data = $this->execute(self::QUERY_BY_ID . $store->getId() . ') { groups { edges { node { name
+            keys { edges { cursor node { name } subGroup { id name identifier } } } } } } } }')['getClassificationstoreConfiguration'];
+        $edges = [];
+        foreach ($data['groups']['edges'] as $groupEdge) {
+            foreach ($groupEdge['node']['keys']['edges'] as $edge) {
+                $edges[$groupEdge['node']['name'] . '/' . $edge['node']['name']] = $edge['subGroup'];
+            }
+        }
+
+        $this->assertSame('cs-edge-north', $edges['cs-edge-group-a/cs-edge-shared']['name']);
+        $this->assertSame($north->getIdentifier(), $edges['cs-edge-group-a/cs-edge-shared'][self::IDENTIFIER]);
+        $this->assertNull($edges['cs-edge-group-a/cs-edge-plain']);
+        $this->assertSame('cs-edge-south', $edges['cs-edge-group-b/cs-edge-shared']['name']);
+    }
+
+    public function testTheSelectCountDoesNotGrowWithTheNumberOfEdgesOfAPage(): void
+    {
+        $store = $this->fixtureStore();
+        $subGroup = $this->subGroup($store, 'cs-batch-subgroup');
+        $group = $this->save(new GroupConfig(), $store, 'cs-batch-group');
+        for ($i = 0; $i < 5; $i++) {
+            $this->relate($group, $this->key($store, 'cs-batch-key-' . $i, 'input', true), $i, $subGroup->getIdentifier());
+        }
+
+        $selects = function (string $first) use ($store): int {
+            $db = Db::get();
+            $status = static fn (): int => (int) $db->fetchAssociative("SHOW SESSION STATUS LIKE 'Com_select'")['Value'];
+            $before = $status();
+            $this->execute(self::QUERY_BY_ID . $store->getId() . ') { groups { edges { node {
+                keys(first: ' . $first . ') { edges { subGroup { name } } } } } } } }');
+
+            return $status() - $before;
+        };
+
+        $this->assertSame($selects('1'), $selects('5'));
+        $this->assertCount(5, $this->execute(
+            self::QUERY_BY_ID . $store->getId() . ') { groups { edges { node { keys { edges { subGroup { name } } } } } } } }'
+        )['getClassificationstoreConfiguration']['groups']['edges'][0]['node']['keys']['edges']);
+    }
+
     private function schema(bool $customMetadata): Schema
     {
-        $fields = (new ConfigurationQueryBuilder(new ConfigurationResolver(), $customMetadata))->buildFields();
+        $fields = (new ConfigurationQueryBuilder(new ConfigurationResolver(new StoreLoader()), $customMetadata))->buildFields();
 
         return new Schema(['query' => new ObjectType(['name' => 'Query', 'fields' => $fields])]);
     }
@@ -398,11 +660,35 @@ class ConfigurationQueryBuilderTest extends Unit
         return $key;
     }
 
-    private function relate(GroupConfig $group, KeyConfig $key): void
+    private function relate(GroupConfig $group, KeyConfig $key, int $sorter = 0, ?string $subGroup = null): void
     {
         $relation = new KeyGroupRelation();
         $relation->setGroupId($group->getId());
         $relation->setKeyId($key->getId());
+        $relation->setSorter($sorter);
+        if ($subGroup !== null) {
+            $relation->setSubGroup($subGroup);
+        }
         $relation->save();
+    }
+
+    private function relateCollection(CollectionConfig $collection, GroupConfig $group, int $sorter = 0): void
+    {
+        $relation = new CollectionGroupRelation();
+        $relation->setColId($collection->getId());
+        $relation->setGroupId($group->getId());
+        $relation->setSorter($sorter);
+        $relation->save();
+    }
+
+    private function subGroup(StoreConfig $store, string $name): SubGroupConfig
+    {
+        $subGroup = new SubGroupConfig();
+        $subGroup->setStoreId($store->getId());
+        $subGroup->setName($name);
+        $subGroup->save();
+        array_unshift($this->created, $subGroup);
+
+        return $subGroup;
     }
 }

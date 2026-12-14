@@ -36,6 +36,10 @@ final class ConfigurationQueryBuilder
 
     private const RESOLVE = 'resolve';
 
+    private const BY_ID = 'In ascending order of id.';
+
+    private const BY_SORTER = 'In ascending order of the sorter of the assignment, then of id.';
+
     public function __construct(
         private readonly ConfigurationResolver $resolver,
         private readonly bool $customMetadata
@@ -48,8 +52,11 @@ final class ConfigurationQueryBuilder
     private function firstAfter(): array
     {
         return [
-            'first' => ['type' => Type::int()],
-            'after' => ['type' => Type::int()],
+            'first' => [
+                'type' => Type::int(),
+                self::DESCRIPTION => 'The page size, a positive integer. 100 if omitted; there is no upper limit',
+            ],
+            'after' => ['type' => Type::int(), self::DESCRIPTION => 'The number of entries to skip'],
         ];
     }
 
@@ -62,32 +69,44 @@ final class ConfigurationQueryBuilder
             'identifier' => $this->identifierField(),
             'type' => ['type' => Type::string(), self::RESOLVE => static fn ($entity) => $entity->getType()],
             'enabled' => ['type' => Type::boolean(), self::RESOLVE => static fn ($entity) => $entity->getEnabled()],
+            'localized' => [
+                'type' => Type::boolean(),
+                self::DESCRIPTION => 'true: localized, false: language independent, null: left to the class field',
+                self::RESOLVE => static fn ($entity) => $entity->getLocalized(),
+            ],
         ]);
         $keys = $this->connection('Key', $key);
+        $subGroup = $this->entity('SubGroup', LabelEntityType::SubGroup, ['identifier' => $this->identifierField()]);
+        $subGroups = $this->connection('SubGroup', $subGroup);
+        $groupKeys = $this->connection('GroupKey', $key, ['subGroup' => [
+            'type' => $subGroup,
+            self::DESCRIPTION => 'The sub group of this assignment of the key to the group, null if it has none',
+        ]], 'Key');
 
         $group = $this->entity('Group', LabelEntityType::Group, [
             'identifier' => $this->identifierField(),
             'keys' => [
-                'type' => $keys,
+                'type' => $groupKeys,
                 'args' => $this->firstAfter(),
+                self::DESCRIPTION => self::BY_SORTER,
                 self::RESOLVE => fn ($group, array $args) => $this->resolver->groupKeys($group, $args),
             ],
         ]);
         $groups = $this->connection('Group', $group);
 
         $collection = $this->entity('Collection', LabelEntityType::Collection, [
+            'identifier' => $this->identifierField(),
             'groups' => [
                 'type' => $groups,
                 'args' => $this->firstAfter(),
+                self::DESCRIPTION => self::BY_SORTER,
                 self::RESOLVE => fn ($collection, array $args) => $this->resolver->collectionGroups($collection, $args),
             ],
         ]);
         $collections = $this->connection('Collection', $collection);
 
-        $subGroup = $this->entity('SubGroup', LabelEntityType::SubGroup, []);
-        $subGroups = $this->connection('SubGroup', $subGroup);
-
         $store = $this->entity('Store', LabelEntityType::Store, [
+            'identifier' => $this->identifierField(),
             'collections' => $this->storeList($collections, 'collections'),
             'groups' => $this->storeList($groups, 'groups'),
             'subGroups' => $this->storeList($subGroups, 'subGroups'),
@@ -107,6 +126,7 @@ final class ConfigurationQueryBuilder
                 'name' => self::FIELD_LISTING,
                 'args' => $this->firstAfter(),
                 'type' => $this->connection('Store', $store),
+                self::DESCRIPTION => self::BY_ID,
                 self::RESOLVE => fn ($value, array $args) => $this->resolver->stores($args),
             ],
         ];
@@ -122,6 +142,7 @@ final class ConfigurationQueryBuilder
         return [
             'type' => $connection,
             'args' => $this->firstAfter(),
+            self::DESCRIPTION => self::BY_ID,
             self::RESOLVE => fn ($store, array $args) => $this->resolver->$method($store, $args),
         ];
     }
@@ -166,11 +187,14 @@ final class ConfigurationQueryBuilder
         return new ObjectType(['name' => self::PREFIX . $name, 'fields' => $fields]);
     }
 
-    private function connection(string $name, ObjectType $node): ObjectType
+    /**
+     * @param array<string, mixed> $edgeFields
+     */
+    private function connection(string $name, ObjectType $node, array $edgeFields = [], ?string $entries = null): ObjectType
     {
         $edge = new ObjectType([
             'name' => self::PREFIX . $name . 'Edge',
-            'fields' => ['cursor' => Type::string(), 'node' => $node],
+            'fields' => ['cursor' => Type::string(), 'node' => $node] + $edgeFields,
         ]);
 
         return new ObjectType([
@@ -179,7 +203,7 @@ final class ConfigurationQueryBuilder
                 'edges' => Type::listOf($edge),
                 'totalCount' => [
                     'type' => Type::int(),
-                    self::DESCRIPTION => 'The total count of all ' . $name . ' entries in this listing',
+                    self::DESCRIPTION => 'The total count of all ' . ($entries ?? $name) . ' entries in this listing',
                 ],
             ],
         ]);

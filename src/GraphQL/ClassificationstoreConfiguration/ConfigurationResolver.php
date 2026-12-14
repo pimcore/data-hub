@@ -14,6 +14,7 @@ declare(strict_types=1);
 
 namespace Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration;
 
+use GraphQL\Error\UserError;
 use Pimcore\Db;
 use Pimcore\Model\DataObject\Classificationstore\CollectionConfig;
 use Pimcore\Model\DataObject\Classificationstore\CollectionGroupRelation;
@@ -38,15 +39,25 @@ final class ConfigurationResolver
 
     private const STORE_ID = 't.storeId = ?';
 
+    private const BY_ID = 't.id';
+
+    private const BY_SORTER = 'COALESCE(r.sorter, 0), t.id';
+
+    private const DEFAULT_PAGE_SIZE = 100;
+
     /** @var array<string, array<string, Label>> labels of the page just served, by `<type>-<id>` */
     private array $preloaded = [];
 
     /** @var array<string, array<int, true>> ids of the pages served whose labels were not asked for yet, by type */
     private array $pending = [];
 
+    public function __construct(private readonly StoreLoader $storeLoader)
+    {
+    }
+
     public function getStore(int $id): ?StoreConfig
     {
-        return StoreConfig::getById($id);
+        return $this->storeLoader->load($id);
     }
 
     public function stores(array $args): array
@@ -121,7 +132,8 @@ final class ConfigurationResolver
             [$collection->getId()],
             $args,
             LabelEntityType::Group,
-            fn (array $ids) => $this->byIds(new GroupConfig\Listing(), $ids)
+            fn (array $ids) => $this->byIds(new GroupConfig\Listing(), $ids),
+            self::BY_SORTER,
         );
     }
 
@@ -134,7 +146,9 @@ final class ConfigurationResolver
             [$group->getId()],
             $args,
             LabelEntityType::Key,
-            fn (array $ids) => $this->keysByIds($ids)
+            fn (array $ids) => $this->keysByIds($ids),
+            self::BY_SORTER,
+            $group->getStoreId(),
         );
     }
 
@@ -249,8 +263,36 @@ final class ConfigurationResolver
     }
 
     /**
+     * One query for the sub groups of a page, keyed on (storeId, identifier).
+     *
+     * @param array<int, ?string> $identifiers
+     *
+     * @return array<string, SubGroupConfig> by identifier
+     */
+    private function subGroupsByIdentifier(int $storeId, array $identifiers): array
+    {
+        $identifiers = array_values(array_unique(array_filter($identifiers, 'is_string')));
+        if ($identifiers === []) {
+            return [];
+        }
+
+        $list = new SubGroupConfig\Listing();
+        $list->setCondition(
+            '`storeId` = ? AND `identifier` IN (' . implode(',', array_fill(0, count($identifiers), '?')) . ')',
+            [$storeId, ...$identifiers]
+        );
+        $byIdentifier = [];
+        foreach ($list->load() as $subGroup) {
+            $byIdentifier[(string) $subGroup->getIdentifier()] = $subGroup;
+        }
+
+        return $byIdentifier;
+    }
+
+    /**
      * @param array<int, mixed> $params
      * @param callable(array<int, int>): array<int, object> $load
+     * @param ?int $subGroupStoreId set for a list of keys of one group: each edge then carries the sub group of its relation row
      */
     private function page(
         string $from,
@@ -259,24 +301,38 @@ final class ConfigurationResolver
         array $args,
         LabelEntityType $type,
         callable $load,
+        string $order = self::BY_ID,
+        ?int $subGroupStoreId = null,
     ): array {
         $db = Db::get();
         $total = (int) $db->fetchOne('SELECT COUNT(*) FROM ' . $from . ' WHERE ' . $where, $params);
 
-        $limit = isset($args['first']) ? max(0, (int) $args['first']) : PHP_INT_MAX;
+        if (isset($args['first']) && (int) $args['first'] < 1) {
+            throw new UserError('The argument `first` must be a positive integer.');
+        }
+        $limit = isset($args['first']) ? (int) $args['first'] : self::DEFAULT_PAGE_SIZE;
         $offset = isset($args['after']) ? max(0, (int) $args['after']) : 0;
-        $ids = $db->fetchFirstColumn(
-            'SELECT t.id FROM ' . $from . ' WHERE ' . $where . ' ORDER BY t.id LIMIT ' . $limit . ' OFFSET ' . $offset,
+        $rows = $db->fetchAllAssociative(
+            'SELECT t.id' . ($subGroupStoreId === null ? '' : ', r.subGroup AS subGroup') . ' FROM ' . $from
+                . ' WHERE ' . $where . ' ORDER BY ' . $order . ' LIMIT ' . $limit . ' OFFSET ' . $offset,
             $params
         );
+        $ids = array_column($rows, 'id');
+        $subGroups = $subGroupStoreId === null
+            ? []
+            : $this->subGroupsByIdentifier($subGroupStoreId, array_column($rows, 'subGroup'));
 
         // one listing query for the whole page, instead of one model query per edge
         $nodes = $ids === [] ? [] : $load(array_map('intval', $ids));
         $edges = [];
-        foreach ($ids as $id) {
-            $node = $nodes[(int) $id] ?? null;
+        foreach ($rows as $row) {
+            $node = $nodes[(int) $row['id']] ?? null;
             if ($node !== null) {
-                $edges[] = ['cursor' => $type->value . '-' . $id, 'node' => $node];
+                $edge = ['cursor' => $type->value . '-' . $row['id'], 'node' => $node];
+                if ($subGroupStoreId !== null) {
+                    $edge['subGroup'] = $subGroups[$row['subGroup']] ?? null;
+                }
+                $edges[] = $edge;
             }
         }
 
