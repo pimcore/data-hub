@@ -23,10 +23,10 @@ use Pimcore\Model\DataObject\Classificationstore\GroupConfig;
 use Pimcore\Model\DataObject\Classificationstore\StoreConfig;
 
 /**
- * The group identifier is published of csGroup. The entries the
- * type resolves are the group arrays built by the classification store field generator
- * (DataObjectQueryFieldConfigGenerator/Classificationstore.php:59-65), so the resolver is exercised
- * with such an array.
+ * csGroup publishes the identifier of the group configuration and no longer publishes an `id`.
+ * The type resolves its fields from the group arrays that the classification store field generator
+ * builds (DataObjectQueryFieldConfigGenerator/Classificationstore.php:59-65), so the fixture hands
+ * the resolver such an array.
  *
  * @internal
  */
