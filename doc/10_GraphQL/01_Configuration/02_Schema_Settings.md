@@ -60,6 +60,18 @@ As for the `Query Schema` field, you can select the fields you want to expose an
 
 Here you can define which data types can be created, read, updated or deleted from an endpoint.
 
+### Classification Store Settings
+
+Two generic types only have a `read` right; both are off for an endpoint that has never set them.
+
+- `Classification Store Configuration` adds the `getClassificationstoreConfiguration` and
+  `getClassificationstoreConfigurationListing` queries and the labels of the configuration entities.
+- `Classification Store Custom Metadata` adds the `customMetadata` field to the collection, group, sub group and key
+  types of that query. It publishes nothing on its own: granting it without `Classification Store Configuration`
+  leaves the schema unchanged, because the configuration query is what carries the custom metadata.
+
+See [Classification Store Configuration](../04_Query/12_Classification_Store_Configuration.md).
+
 ### Folder Read Settings
 
 The `read` setting of the `Object Folder` and `Document Folder` types applies wherever a folder can show up in a

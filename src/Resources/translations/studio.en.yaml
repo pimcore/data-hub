@@ -91,6 +91,8 @@ data-hub.schema.special.asset_listing: Asset Listing
 data-hub.schema.special.object_folder: Object Folder
 data-hub.schema.special.translation: Translation
 data-hub.schema.special.translation_listing: Translation Listing
+data-hub.schema.special.classificationstore_configuration: Classification Store Configuration
+data-hub.schema.special.classificationstore_custom_metadata: Classification Store Custom Metadata
 data-hub.schema.operation-not-implemented: Operation is not implemented
 data-hub.open-in-tab: Open in tab
 data-hub.label: Label

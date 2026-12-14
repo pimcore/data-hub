@@ -79,6 +79,8 @@ final readonly class GraphQlConfigPolicy implements ConfigProposalPolicyInterfac
         'object_folder',
         'translation',
         'translation_listing',
+        'classificationstore_configuration',
+        'classificationstore_custom_metadata',
     ];
 
     public function __construct(

@@ -85,6 +85,8 @@ data-hub.schema.special.asset_listing: Assetlijst
 data-hub.schema.special.object_folder: Objectmap
 data-hub.schema.special.translation: Vertaling
 data-hub.schema.special.translation_listing: Vertalingenlijst
+data-hub.schema.special.classificationstore_configuration: Classification Store-configuratie
+data-hub.schema.special.classificationstore_custom_metadata: Aangepaste metadata van Classification Store
 data-hub.schema.operation-not-implemented: Bewerking is niet geïmplementeerd
 data-hub.open-in-tab: In tabblad openen
 data-hub.label: Label
