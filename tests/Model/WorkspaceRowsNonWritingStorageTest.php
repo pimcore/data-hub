@@ -187,15 +187,16 @@ class WorkspaceRowsNonWritingStorageTest extends Unit
         $folder = $this->createFolder(1, 'rows-slash');
         $this->createFolder($folder->getId(), 'keep');
         $backslashed = $this->createFolder(1, 'rows-slash\\');
-        $this->storeWorkspaces(['/rows-slash/keep']);
+        $row = '/rows-slash' . self::CHILD;
+        $this->storeWorkspaces([$row]);
         $this->useNonWritingStorage();
 
         $this->rename($backslashed, 'rows-slash-renamed');
-        $this->assertSame(['/rows-slash/keep'], $this->rowPaths());
+        $this->assertSame([$row], $this->rowPaths());
 
         $this->rename($backslashed, 'rows-slash\\');
         Folder::getById($backslashed->getId(), ['force' => true])->delete();
-        $this->assertSame(['/rows-slash/keep'], $this->rowPaths());
+        $this->assertSame([$row], $this->rowPaths());
     }
 
     public function testRowsBelowAFolderWithABackslashInItsKeyFollowIt(): void
