@@ -12,6 +12,7 @@
 
 namespace Pimcore\Bundle\DataHubBundle\EventListener;
 
+use Exception;
 use Pimcore\Bundle\DataHubBundle\Configuration;
 use Pimcore\Bundle\DataHubBundle\WorkspaceHelper;
 use Pimcore\Event\AssetEvents;
@@ -53,7 +54,13 @@ final class DataChangeListener implements EventSubscriberInterface
         $object = $e->getObject();
         $oldPath = $e->getArgument('oldPath');
 
-        $this->checkConfiguration(WorkspaceHelper::MODIFY_SPACE_OBJECT, WorkspaceHelper::MODIFY_TYPE_REPLACE, $oldPath, $object->getRealFullPath());
+        $this->checkConfiguration(
+            WorkspaceHelper::MODIFY_SPACE_OBJECT,
+            WorkspaceHelper::MODIFY_TYPE_REPLACE,
+            $oldPath,
+            $object->getRealFullPath(),
+            (int) $object->getId()
+        );
     }
 
     /**
@@ -64,7 +71,13 @@ final class DataChangeListener implements EventSubscriberInterface
     {
         $object = $e->getObject();
 
-        $this->checkConfiguration(WorkspaceHelper::MODIFY_SPACE_OBJECT, WorkspaceHelper::MODIFY_TYPE_DELETE, $object->getRealFullPath(), null);
+        $this->checkConfiguration(
+            WorkspaceHelper::MODIFY_SPACE_OBJECT,
+            WorkspaceHelper::MODIFY_TYPE_DELETE,
+            $object->getRealFullPath(),
+            null,
+            (int) $object->getId()
+        );
     }
 
     /**
@@ -80,7 +93,13 @@ final class DataChangeListener implements EventSubscriberInterface
         $document = $e->getDocument();
         $oldPath = $e->getArgument('oldPath');
 
-        $this->checkConfiguration(WorkspaceHelper::MODIFY_SPACE_DOCUMENT, WorkspaceHelper::MODIFY_TYPE_REPLACE, $oldPath, $document->getRealFullPath());
+        $this->checkConfiguration(
+            WorkspaceHelper::MODIFY_SPACE_DOCUMENT,
+            WorkspaceHelper::MODIFY_TYPE_REPLACE,
+            $oldPath,
+            $document->getRealFullPath(),
+            (int) $document->getId()
+        );
     }
 
     /**
@@ -91,7 +110,13 @@ final class DataChangeListener implements EventSubscriberInterface
     {
         $object = $e->getDocument();
 
-        $this->checkConfiguration(WorkspaceHelper::MODIFY_SPACE_DOCUMENT, WorkspaceHelper::MODIFY_TYPE_DELETE, $object->getRealFullPath(), null);
+        $this->checkConfiguration(
+            WorkspaceHelper::MODIFY_SPACE_DOCUMENT,
+            WorkspaceHelper::MODIFY_TYPE_DELETE,
+            $object->getRealFullPath(),
+            null,
+            (int) $object->getId()
+        );
     }
 
     /**
@@ -107,7 +132,13 @@ final class DataChangeListener implements EventSubscriberInterface
         $asset = $e->getAsset();
         $oldPath = $e->getArgument('oldPath');
 
-        $this->checkConfiguration(WorkspaceHelper::MODIFY_SPACE_ASSET, WorkspaceHelper::MODIFY_TYPE_REPLACE, $oldPath, $asset->getRealFullPath());
+        $this->checkConfiguration(
+            WorkspaceHelper::MODIFY_SPACE_ASSET,
+            WorkspaceHelper::MODIFY_TYPE_REPLACE,
+            $oldPath,
+            $asset->getRealFullPath(),
+            (int) $asset->getId()
+        );
     }
 
     /**
@@ -118,24 +149,52 @@ final class DataChangeListener implements EventSubscriberInterface
     {
         $asset = $e->getAsset();
 
-        $this->checkConfiguration(WorkspaceHelper::MODIFY_SPACE_ASSET, WorkspaceHelper::MODIFY_TYPE_DELETE, $asset->getRealFullPath(), null);
+        $this->checkConfiguration(
+            WorkspaceHelper::MODIFY_SPACE_ASSET,
+            WorkspaceHelper::MODIFY_TYPE_DELETE,
+            $asset->getRealFullPath(),
+            null,
+            (int) $asset->getId()
+        );
     }
 
     /**
-     * @param string      $dataType
-     * @param string      $modificationType
-     * @param string      $searchValue
-     * @param string|null $replaceValue
-     *
      * @throws ValidationException
      */
-    protected function checkConfiguration($dataType, $modificationType, $searchValue, $replaceValue)
-    {
+    protected function checkConfiguration(
+        string $dataType,
+        string $modificationType,
+        string $searchValue,
+        ?string $replaceValue,
+        int $elementId
+    ): void {
         $configList = Configuration::getList();
+        if ($configList === []) {
+            return;
+        }
+
+        try {
+            // the rows follow the element in every case, they must not depend on what the configuration storage returns
+            WorkspaceHelper::updateWorkspaceRows($dataType, $elementId, $searchValue, $replaceValue, $configList);
+        } catch (Exception $e) {
+            throw new ValidationException(sprintf('Could not modify workspace row: %s', $e->getMessage()), 0, $e);
+        }
 
         foreach ($configList as $configurationEntity) {
+            if (!$configurationEntity->isWriteable()) {
+                // the stored configuration is not written here (its paths stay as deployed),
+                // saving it would rebuild the rows from outdated paths
+                continue;
+            }
+
             try {
-                $entity = WorkspaceHelper::modifyWorkspaceRowByType($configurationEntity, $dataType, $modificationType, $searchValue, $replaceValue);
+                $entity = WorkspaceHelper::modifyWorkspaceRowByType(
+                    $configurationEntity,
+                    $dataType,
+                    $modificationType,
+                    $searchValue,
+                    $replaceValue
+                );
             } catch (\Throwable $e) {
                 throw new ValidationException(sprintf('Could not modify workspace row: %s', $e->getMessage()), 0, $e);
             }
