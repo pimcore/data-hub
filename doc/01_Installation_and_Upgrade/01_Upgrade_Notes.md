@@ -11,6 +11,9 @@ description: Breaking changes and migration steps per release.
 - [Classification Store] Added: the `getClassificationstoreConfiguration` and `getClassificationstoreConfigurationListing` root queries, which publish the store configuration (collections, groups, sub groups, keys, their labels and custom metadata) and are switched on per endpoint by the new `Classification Store Configuration` and `Classification Store Custom Metadata` read settings. Both settings are off by default, so existing endpoints and queries are not affected. See [Classification Store Configuration](../10_GraphQL/04_Query/12_Classification_Store_Configuration.md).
 
 ## Upgrade to 2026.4.0
+- [GraphQL] The `domain` argument of `getTranslation` only accepts translation domains registered in
+`pimcore.translations.domains` (with an existing translations table), like `getTranslationListing`. Any other value is
+rejected with the error `Unknown translation domain` instead of resolving to an empty result.
 
 ### Studio
 - A column configuration re-saved through the column editor now stores the field's type where it stored the field's name, and no type at all for a column whose field the class no longer offers. This can change the shape of a published export and require a reindex for the columns affected; configurations that are not re-saved are unchanged.
@@ -40,6 +43,7 @@ deny.
 
 ### GraphQL
 - Single-element queries (by id or path, folders, relations) and mutations now follow the most specific workspace of the configuration, like the listings: of the workspaces on an element and its parent folders, the one with the longest path decides each right. A workspace row is complete, settings that are not checked in it are not inherited from a parent workspace. Configurations with a more specific workspace that only checks some rights need the other rights checked there too, if they are intended.
+- The delete mutations (`delete<Class>`, `deleteAsset`, `deleteDocument` and the folder deletes) remove an element together with everything below it. They are refused when a workspace of the configuration below the element does not grant `delete`. To delete such a tree, grant `delete` on that workspace too.
 
 ## Upgrade to 2026.3.4
 
