@@ -69,6 +69,9 @@ final readonly class GraphQlConfigPolicy implements ConfigProposalPolicyInterfac
     // keyed by class name or generic type, so a proposal carries only the entries it changes
     public const array PER_ENTITY = ['schema.queryEntities', 'schema.mutationEntities', 'schema.specialEntities'];
 
+    // the only sections under schema the schema builder reads
+    private const array SCHEMA_SECTIONS = ['queryEntities', 'mutationEntities', 'specialEntities'];
+
     // the generic types the Studio editor offers before listeners add their own
     private const array GENERIC_TYPES = [
         'document',
@@ -152,6 +155,7 @@ final readonly class GraphQlConfigPolicy implements ConfigProposalPolicyInterfac
         }
 
         $problems = [
+            ...$this->unknownSchemaKeys($state, $isNew),
             ...$this->misnamedEntities($state),
             ...$this->misshapenGenericTypes($state),
             ...$this->unknownClasses($state),
@@ -186,6 +190,41 @@ final readonly class GraphQlConfigPolicy implements ConfigProposalPolicyInterfac
             $problems[] = 'A new configuration needs at least one query entity (schema.queryEntities). '
                 . 'Read a similar one with get_graphql_config and send the complete document under '
                 . 'the new name.';
+        }
+
+        return $problems;
+    }
+
+    /**
+     * The schema builder reads only the three entity lists, so any other key under `schema` (a
+     * class put there directly, say) would be reviewed as exposed and serve nothing. An edit is
+     * refused only for a key it adds; one the endpoint already stores is the endpoint's.
+     *
+     * @param array<string, mixed> $state
+     *
+     * @return list<string>
+     */
+    private function unknownSchemaKeys(array $state, bool $isNew): array
+    {
+        $schema = $state['schema'] ?? [];
+        if (!is_array($schema)) {
+            return [];
+        }
+
+        $stored = $isNew ? [] : ($this->stored($state)['schema'] ?? []);
+        $problems = [];
+        foreach (array_keys($schema) as $key) {
+            $key = (string) $key;
+            if (in_array($key, self::SCHEMA_SECTIONS, true) || (is_array($stored) && array_key_exists($key, $stored))) {
+                continue;
+            }
+
+            $problems[] = sprintf(
+                'schema.%s is not a schema section; the schema holds only %s, so a class goes under '
+                . 'schema.queryEntities.',
+                $key,
+                implode(', ', self::SCHEMA_SECTIONS),
+            );
         }
 
         return $problems;

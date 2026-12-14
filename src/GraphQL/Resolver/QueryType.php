@@ -225,7 +225,10 @@ final class QueryType
         }
 
         $domain = 'messages';
-        if (!empty($args['domain'])) {
+        if (isset($args['domain'])) {
+            if (!is_string($args['domain']) || !Translation::isAValidDomain($args['domain'])) {
+                throw new ClientSafeException('Unknown translation domain');
+            }
             $domain = $args['domain'];
         }
 
