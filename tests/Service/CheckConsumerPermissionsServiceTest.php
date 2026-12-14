@@ -134,4 +134,30 @@ class CheckConsumerPermissionsServiceTest extends Unit
         // Assert
         $this->assertTrue($result);
     }
+
+    /**
+     * A new endpoint from an agent proposal has no security section until a person sets one.
+     */
+    public function testSecurityCheckFailsWhenNoSecurityIsSet(): void
+    {
+        $configuration = $this->createMock(Configuration::class);
+        $configuration->method('getSecurityConfig')->willReturn([]);
+        $request = new Request(['apikey' => self::CORRECT_API_KEY]);
+
+        $sut = new \Pimcore\Bundle\DataHubBundle\Service\CheckConsumerPermissionsService();
+
+        $this->assertFalse($sut->performSecurityCheck($request, $configuration));
+    }
+
+    public function testSecurityCheckFailsWhenTheApiKeyMethodHasNoKey(): void
+    {
+        $configuration = $this->createMock(Configuration::class);
+        $configuration->method('getSecurityConfig')
+            ->willReturn(['method' => Configuration::SECURITYCONFIG_AUTH_APIKEY]);
+        $request = new Request();
+
+        $sut = new \Pimcore\Bundle\DataHubBundle\Service\CheckConsumerPermissionsService();
+
+        $this->assertFalse($sut->performSecurityCheck($request, $configuration));
+    }
 }
