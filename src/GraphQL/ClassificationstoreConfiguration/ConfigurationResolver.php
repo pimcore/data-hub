@@ -68,7 +68,6 @@ final class ConfigurationResolver
             [],
             $args,
             LabelEntityType::Store,
-            fn (array $ids) => $this->byIds(new StoreConfig\Listing(), $ids),
         );
     }
 
@@ -80,7 +79,6 @@ final class ConfigurationResolver
             [$store->getId()],
             $args,
             LabelEntityType::Collection,
-            fn (array $ids) => $this->byIds(new CollectionConfig\Listing(), $ids)
         );
     }
 
@@ -92,7 +90,6 @@ final class ConfigurationResolver
             [$store->getId()],
             $args,
             LabelEntityType::Group,
-            fn (array $ids) => $this->byIds(new GroupConfig\Listing(), $ids)
         );
     }
 
@@ -104,7 +101,6 @@ final class ConfigurationResolver
             [$store->getId()],
             $args,
             LabelEntityType::SubGroup,
-            fn (array $ids) => $this->byIds(new SubGroupConfig\Listing(), $ids)
         );
     }
 
@@ -119,7 +115,6 @@ final class ConfigurationResolver
             [$store->getId()],
             $args,
             LabelEntityType::Key,
-            fn (array $ids) => $this->keysByIds($ids)
         );
     }
 
@@ -132,7 +127,6 @@ final class ConfigurationResolver
             [$collection->getId()],
             $args,
             LabelEntityType::Group,
-            fn (array $ids) => $this->byIds(new GroupConfig\Listing(), $ids),
             self::BY_SORTER,
         );
     }
@@ -146,7 +140,6 @@ final class ConfigurationResolver
             [$group->getId()],
             $args,
             LabelEntityType::Key,
-            fn (array $ids) => $this->keysByIds($ids),
             self::BY_SORTER,
             $group->getStoreId(),
         );
@@ -290,9 +283,28 @@ final class ConfigurationResolver
     }
 
     /**
+     * The listing a page of $type is read from: the core listing of that entity, with the keys
+     * read in both states.
+     *
+     * @param array<int, int> $ids
+     *
+     * @return array<int, object> by id
+     */
+    private function nodesByIds(LabelEntityType $type, array $ids): array
+    {
+        return match ($type) {
+            LabelEntityType::Store => $this->byIds(new StoreConfig\Listing(), $ids),
+            LabelEntityType::Collection => $this->byIds(new CollectionConfig\Listing(), $ids),
+            LabelEntityType::Group => $this->byIds(new GroupConfig\Listing(), $ids),
+            LabelEntityType::SubGroup => $this->byIds(new SubGroupConfig\Listing(), $ids),
+            LabelEntityType::Key => $this->keysByIds($ids),
+        };
+    }
+
+    /**
      * @param array<int, mixed> $params
-     * @param callable(array<int, int>): array<int, object> $load
-     * @param ?int $subGroupStoreId set for a list of keys of one group: each edge then carries the sub group of its relation row
+     * @param ?int $subGroupStoreId set for a list of keys of one group: each edge then carries
+     *                              the sub group of its relation row
      */
     private function page(
         string $from,
@@ -300,7 +312,6 @@ final class ConfigurationResolver
         array $params,
         array $args,
         LabelEntityType $type,
-        callable $load,
         string $order = self::BY_ID,
         ?int $subGroupStoreId = null,
     ): array {
@@ -323,7 +334,7 @@ final class ConfigurationResolver
             : $this->subGroupsByIdentifier($subGroupStoreId, array_column($rows, 'subGroup'));
 
         // one listing query for the whole page, instead of one model query per edge
-        $nodes = $ids === [] ? [] : $load(array_map('intval', $ids));
+        $nodes = $ids === [] ? [] : $this->nodesByIds($type, array_map('intval', $ids));
         $edges = [];
         foreach ($rows as $row) {
             $node = $nodes[(int) $row['id']] ?? null;

@@ -190,8 +190,12 @@ final class ConfigurationQueryBuilder
     /**
      * @param array<string, mixed> $edgeFields
      */
-    private function connection(string $name, ObjectType $node, array $edgeFields = [], ?string $entries = null): ObjectType
-    {
+    private function connection(
+        string $name,
+        ObjectType $node,
+        array $edgeFields = [],
+        ?string $entries = null,
+    ): ObjectType {
         $edge = new ObjectType([
             'name' => self::PREFIX . $name . 'Edge',
             'fields' => ['cursor' => Type::string(), 'node' => $node] + $edgeFields,

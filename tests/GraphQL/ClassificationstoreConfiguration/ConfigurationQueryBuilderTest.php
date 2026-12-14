@@ -121,7 +121,14 @@ class ConfigurationQueryBuilderTest extends Unit
             $type = $this->type($schema, 'ClassificationstoreConfig' . $name);
             $this->assertTrue($type->hasField(self::CUSTOM_METADATA), $name);
         }
-        foreach ([self::STORE, self::GROUP, self::KEY, 'ClassificationstoreConfigCollection', 'ClassificationstoreConfigSubGroup'] as $name) {
+        $withIdentifier = [
+            self::STORE,
+            self::GROUP,
+            self::KEY,
+            'ClassificationstoreConfigCollection',
+            'ClassificationstoreConfigSubGroup',
+        ];
+        foreach ($withIdentifier as $name) {
             $this->assertSame('String', $this->type($schema, $name)->getField(self::IDENTIFIER)->getType()->name);
         }
     }
@@ -348,8 +355,10 @@ class ConfigurationQueryBuilderTest extends Unit
 
         foreach ([0, -5] as $first) {
             $query = $selection === 'listing'
-                ? '{ getClassificationstoreConfigurationListing(first: ' . $first . ') { totalCount edges { cursor } } }'
-                : self::QUERY_BY_ID . $store->getId() . ') { ' . str_replace('FIRST', (string) $first, $selection) . ' } }';
+                ? '{ getClassificationstoreConfigurationListing(first: ' . $first
+                    . ') { totalCount edges { cursor } } }'
+                : self::QUERY_BY_ID . $store->getId() . ') { '
+                    . str_replace('FIRST', (string) $first, $selection) . ' } }';
             $result = GraphQL::executeQuery($this->schema(true), $query)->toArray();
 
             $this->assertArrayHasKey('errors', $result, $selection);
@@ -383,9 +392,11 @@ class ConfigurationQueryBuilderTest extends Unit
             $this->subGroup($store, self::SORTER_KEYS . 'sub-' . $name);
         }
 
-        $data = $this->execute(self::QUERY_BY_ID . $store->getId() . ') {
+        $data = $this->execute(
+            self::QUERY_BY_ID . $store->getId() . ') {
             collections { edges { node { id } } } groups { edges { node { id } } }
-            subGroups { edges { node { id } } } keys { edges { node { id } } } } }')['getClassificationstoreConfiguration'];
+            subGroups { edges { node { id } } } keys { edges { node { id } } } } }'
+        )['getClassificationstoreConfiguration'];
 
         foreach (['collections', 'groups', 'subGroups', 'keys'] as $field) {
             $ids = array_column(array_column($data[$field]['edges'], 'node'), 'id');
@@ -437,7 +448,10 @@ class ConfigurationQueryBuilderTest extends Unit
             [self::SORTER_KEYS . 'third', self::SORTER_KEYS . 'first', self::SORTER_KEYS . 'second'],
             $names($groups[$group->getId()]['keys'])
         );
-        $this->assertSame(['cs-sorter-other-group', 'cs-sorter-group'], $names($data['collections']['edges'][0]['node']['groups']));
+        $this->assertSame(
+            ['cs-sorter-other-group', 'cs-sorter-group'],
+            $names($data['collections']['edges'][0]['node']['groups'])
+        );
 
         $paged = $this->execute($page('(first: 1, after: 1)'))['getClassificationstoreConfiguration'];
         $pagedGroups = array_column(array_column($paged['groups']['edges'], 'node'), null, 'id');
@@ -448,7 +462,7 @@ class ConfigurationQueryBuilderTest extends Unit
     public function testIdentifierResolvesOnEveryTypeAndIsNullWhereNoneIsStored(): void
     {
         $store = $this->fixtureStore();
-        $collection = $this->save(new CollectionConfig(), $store, 'cs-ident-collection', 'datahub_cfg_collection');
+        $this->save(new CollectionConfig(), $store, 'cs-ident-collection', 'datahub_cfg_collection');
         $subGroup = $this->subGroup($store, 'cs-ident-subgroup');
         $bare = new SubGroupConfig();
         $bare->setStoreId($store->getId());
@@ -481,11 +495,14 @@ class ConfigurationQueryBuilderTest extends Unit
 
         $bare = $this->execute(self::QUERY_BY_ID . $store->getId() . ') {
             collections { edges { node { name identifier } } } } }')['getClassificationstoreConfiguration'];
-        $collectionIdentifiers = array_column(array_column($bare['collections']['edges'], 'node'), self::IDENTIFIER, 'name');
+        $bareNodes = array_column($bare['collections']['edges'], 'node');
+        $collectionIdentifiers = array_column($bareNodes, self::IDENTIFIER, 'name');
         $this->assertSame('datahub_cfg_collection', $collectionIdentifiers['cs-ident-collection']);
         $this->assertNull($collectionIdentifiers['cs-ident-bare-collection']);
 
-        $bareData = $this->execute(self::QUERY_BY_ID . $bareStore->getId() . ') { identifier } }')['getClassificationstoreConfiguration'];
+        $bareData = $this->execute(
+            self::QUERY_BY_ID . $bareStore->getId() . ') { identifier } }'
+        )['getClassificationstoreConfiguration'];
         $this->assertNull($bareData[self::IDENTIFIER]);
     }
 
@@ -498,8 +515,9 @@ class ConfigurationQueryBuilderTest extends Unit
             $key->save();
         }
 
-        $keys = $this->execute(self::QUERY_BY_ID . $store->getId() . ') { keys { edges { node { name localized } } } } }')
-            ['getClassificationstoreConfiguration']['keys'];
+        $keys = $this->execute(
+            self::QUERY_BY_ID . $store->getId() . ') { keys { edges { node { name localized } } } } }'
+        )['getClassificationstoreConfiguration']['keys'];
         $byName = array_column(array_column($keys['edges'], 'node'), 'localized', 'name');
 
         $this->assertTrue($byName['cs-localized-yes']);
@@ -520,8 +538,10 @@ class ConfigurationQueryBuilderTest extends Unit
         $this->relate($groupA, $plain, 2);
         $this->relate($groupB, $shared, 1, $south->getIdentifier());
 
-        $data = $this->execute(self::QUERY_BY_ID . $store->getId() . ') { groups { edges { node { name
-            keys { edges { cursor node { name } subGroup { id name identifier } } } } } } } }')['getClassificationstoreConfiguration'];
+        $data = $this->execute(
+            self::QUERY_BY_ID . $store->getId() . ') { groups { edges { node { name
+            keys { edges { cursor node { name } subGroup { id name identifier } } } } } } } }'
+        )['getClassificationstoreConfiguration'];
         $edges = [];
         foreach ($data['groups']['edges'] as $groupEdge) {
             foreach ($groupEdge['node']['keys']['edges'] as $edge) {
@@ -541,12 +561,14 @@ class ConfigurationQueryBuilderTest extends Unit
         $subGroup = $this->subGroup($store, 'cs-batch-subgroup');
         $group = $this->save(new GroupConfig(), $store, 'cs-batch-group');
         for ($i = 0; $i < 5; $i++) {
-            $this->relate($group, $this->key($store, 'cs-batch-key-' . $i, 'input', true), $i, $subGroup->getIdentifier());
+            $key = $this->key($store, 'cs-batch-key-' . $i, 'input', true);
+            $this->relate($group, $key, $i, $subGroup->getIdentifier());
         }
 
         $selects = function (string $first) use ($store): int {
             $db = Db::get();
-            $status = static fn (): int => (int) $db->fetchAssociative("SHOW SESSION STATUS LIKE 'Com_select'")['Value'];
+            $sql = "SHOW SESSION STATUS LIKE 'Com_select'";
+            $status = static fn (): int => (int) $db->fetchAssociative($sql)['Value'];
             $before = $status();
             $this->execute(self::QUERY_BY_ID . $store->getId() . ') { groups { edges { node {
                 keys(first: ' . $first . ') { edges { subGroup { name } } } } } } } }');
@@ -555,14 +577,18 @@ class ConfigurationQueryBuilderTest extends Unit
         };
 
         $this->assertSame($selects('1'), $selects('5'));
-        $this->assertCount(5, $this->execute(
-            self::QUERY_BY_ID . $store->getId() . ') { groups { edges { node { keys { edges { subGroup { name } } } } } } } }'
-        )['getClassificationstoreConfiguration']['groups']['edges'][0]['node']['keys']['edges']);
+
+        $whole = $this->execute(
+            self::QUERY_BY_ID . $store->getId()
+            . ') { groups { edges { node { keys { edges { subGroup { name } } } } } } } }'
+        )['getClassificationstoreConfiguration'];
+        $this->assertCount(5, $whole['groups']['edges'][0]['node']['keys']['edges']);
     }
 
     private function schema(bool $customMetadata): Schema
     {
-        $fields = (new ConfigurationQueryBuilder(new ConfigurationResolver(new StoreLoader()), $customMetadata))->buildFields();
+        $builder = new ConfigurationQueryBuilder(new ConfigurationResolver(new StoreLoader()), $customMetadata);
+        $fields = $builder->buildFields();
 
         return new Schema(['query' => new ObjectType(['name' => 'Query', 'fields' => $fields])]);
     }
