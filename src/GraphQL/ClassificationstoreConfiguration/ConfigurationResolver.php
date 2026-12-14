@@ -259,8 +259,7 @@ final class ConfigurationResolver
         array $args,
         LabelEntityType $type,
         callable $load,
-    ): array
-    {
+    ): array {
         $db = Db::get();
         $total = (int) $db->fetchOne('SELECT COUNT(*) FROM ' . $from . ' WHERE ' . $where, $params);
 

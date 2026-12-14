@@ -379,8 +379,7 @@ class ConfigurationQueryBuilderTest extends Unit
         ?string $identifier = null,
         ?array $metadata = null,
         bool $withoutIdentifier = false,
-    ): KeyConfig
-    {
+    ): KeyConfig {
         $key = new KeyConfig();
         $key->setStoreId($store->getId());
         $key->setName($name);
