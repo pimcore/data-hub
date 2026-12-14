@@ -180,7 +180,8 @@ final class WorkspaceHelper
 
         $db = Db::get();
         $oldFolder = rtrim($oldPath, '/') . '/';
-        $below = DbHelper::escapeLike($oldFolder) . '%';
+        // escapeLike() leaves the backslash, the escape character of LIKE, and element keys may contain it
+        $below = DbHelper::escapeLike(str_replace('\\', '\\\\', $oldFolder)) . '%';
 
         // cpath is case and accent insensitive, element paths are not: the folder is matched byte-exact (LIKE)
         if ($newPath === null) {

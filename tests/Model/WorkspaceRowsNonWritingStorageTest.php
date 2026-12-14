@@ -182,6 +182,54 @@ class WorkspaceRowsNonWritingStorageTest extends Unit
         $this->assertSame(['/' . $key . self::CHILD], $this->rowPaths());
     }
 
+    public function testRenameAndDeleteKeepRowsOfASiblingWithoutTheTrailingBackslash(): void
+    {
+        $folder = $this->createFolder(1, 'rows-slash');
+        $this->createFolder($folder->getId(), 'keep');
+        $backslashed = $this->createFolder(1, 'rows-slash\\');
+        $this->storeWorkspaces(['/rows-slash/keep']);
+        $this->useNonWritingStorage();
+
+        $this->rename($backslashed, 'rows-slash-renamed');
+        $this->assertSame(['/rows-slash/keep'], $this->rowPaths());
+
+        $this->rename($backslashed, 'rows-slash\\');
+        Folder::getById($backslashed->getId(), ['force' => true])->delete();
+        $this->assertSame(['/rows-slash/keep'], $this->rowPaths());
+    }
+
+    public function testRowsBelowAFolderWithABackslashInItsKeyFollowIt(): void
+    {
+        $folder = $this->createFolder(1, 'rows-back\\slash');
+        $this->createFolder($folder->getId(), 'keep');
+        $this->storeWorkspaces(['/rows-back\\slash/keep']);
+        $this->useNonWritingStorage();
+
+        $this->rename($folder, 'rows-back\\slash-renamed');
+        $this->assertSame(['/rows-back\\slash-renamed/keep'], $this->rowPaths());
+
+        Folder::getById($folder->getId(), ['force' => true])->delete();
+        $this->assertSame([], $this->rowPaths());
+    }
+
+    public function testPermissionLookupsAlreadyReadSeeADeletedRow(): void
+    {
+        $folder = $this->createFolder(1, 'rows-cached');
+        $keep = $this->createFolder($folder->getId(), 'keep');
+        $this->saveConfiguration([[
+            'cpath' => '/rows-cached/keep',
+            'read' => true, 'create' => false, 'update' => false, 'delete' => false, 'publish' => false,
+        ]]);
+        $this->useNonWritingStorage();
+        $configuration = Configuration::getByName(self::CONFIG_NAME);
+        // readable as the parent of a readable workspace
+        $this->assertTrue(WorkspaceHelper::isAllowed($folder, $configuration, 'read'));
+
+        $keep->delete();
+
+        $this->assertFalse(WorkspaceHelper::isAllowed($folder, $configuration, 'read'));
+    }
+
     /**
      * @return array<string, array{string, string}>
      */
@@ -239,8 +287,8 @@ class WorkspaceRowsNonWritingStorageTest extends Unit
             'UPDATE objects SET `path` = CONCAT(:new, SUBSTRING(`path`, :offset)) WHERE `path` LIKE :below',
             [
                 'new' => $newPath . '/',
-                'offset' => strlen($oldPath) + 2,
-                'below' => DbHelper::escapeLike($oldPath) . '/%',
+                'offset' => mb_strlen($oldPath, 'UTF-8') + 2,
+                'below' => DbHelper::escapeLike(str_replace('\\', '\\\\', $oldPath)) . '/%',
             ]
         );
         foreach ($columns as $column => $value) {
