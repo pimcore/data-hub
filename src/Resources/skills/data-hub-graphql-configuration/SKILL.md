@@ -9,7 +9,7 @@ description: "Use before proposing or changing a Data Hub GraphQL configuration:
 
 1. `list_graphql_configs` finds the name; `get_graphql_config` reads the document. Never write one from memory.
 2. `propose_graphql_config` with only the sections and keys you change. Everything you leave out keeps its current value.
-3. Only `general`, `schema` and `workspaces` may be sent. `security` (API keys, authentication) and `permissions` are refused; a person changes them in the Data Hub editor.
+3. Only `general`, `schema` and `workspaces` may be sent. `security` (API keys, authentication) and `permissions` are refused; a person changes them in the Data Hub editor. A new endpoint has no security and refuses every request until a person sets it there; tell the user.
 4. Nothing is written: the proposal is a change request the user reviews. Once the review card appears, end your turn and wait for the decision.
 
 A name nothing is stored under creates a new configuration: read a similar one and send its sections under the new name.

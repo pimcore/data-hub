@@ -17,10 +17,10 @@ namespace Pimcore\Bundle\DataHubBundle\Proposal\ChangeControl;
 use function array_unique;
 use function array_values;
 use function implode;
-use LogicException;
 use Pimcore\Bundle\ChangeControlBundle\Merge\Exception\UnsupportedMergeSaveModeException;
 use Pimcore\Bundle\ChangeControlBundle\Merge\MergeSaveMode;
 use Pimcore\Bundle\ChangeControlBundle\Merge\StateShapeInterface;
+use Pimcore\Bundle\ChangeControlBundle\Sdk\Exception\InvalidChangeException;
 use Pimcore\Bundle\ChangeControlBundle\Subject\Exception\SubjectAccessDeniedException;
 use Pimcore\Bundle\ChangeControlBundle\Subject\SubjectHandlerInterface;
 use Pimcore\Bundle\ChangeControlBundle\Subject\SubjectRef;
@@ -121,7 +121,7 @@ final readonly class ConfigSubjectHandler implements SubjectHandlerInterface
 
         if ($finalData === []) {
             // an empty merged state would be a removal; a configuration is never deleted through a merge
-            throw new LogicException(
+            throw InvalidChangeException::because(
                 sprintf('Refusing to apply an empty state to %s "%s".', $this->policy->noun(), $name)
             );
         }
@@ -129,8 +129,8 @@ final readonly class ConfigSubjectHandler implements SubjectHandlerInterface
         $stored = $this->stored->find($name);
         if ($stored !== null && $stored->getType() !== $this->policy->configType()) {
             // names are unique across adapters: saving here would overwrite another adapter's configuration
-            throw new LogicException(sprintf(
-                'Refusing to apply a %s to "%s": that name belongs to a %s configuration.',
+            throw InvalidChangeException::because(sprintf(
+                'Refusing to apply this %s to "%s": that name belongs to a %s configuration.',
                 $this->policy->noun(),
                 $name,
                 $stored->getType(),
@@ -139,7 +139,7 @@ final readonly class ConfigSubjectHandler implements SubjectHandlerInterface
 
         if ($proposedAsNew && $stored !== null) {
             // two creates of one name share an empty base, so the later one would merge onto the first
-            throw new LogicException(sprintf(
+            throw InvalidChangeException::because(sprintf(
                 'Refusing to create the %s "%s": a configuration of that name was saved since it was proposed. '
                 . 'Propose it again as a change.',
                 $this->policy->noun(),
@@ -157,7 +157,7 @@ final readonly class ConfigSubjectHandler implements SubjectHandlerInterface
             ...$this->policy->problems($readable, $isNew),
         ]));
         if ($problems !== []) {
-            throw new LogicException(sprintf(
+            throw InvalidChangeException::because(sprintf(
                 'Refusing to apply the %s "%s": %s',
                 $this->policy->noun(),
                 $name,

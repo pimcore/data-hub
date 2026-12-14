@@ -20,9 +20,9 @@ use Pimcore\Db;
 
 /**
  * WorkspaceHelper::getReadPermissionCondition() replaced two subqueries correlated with the
- * listed table, which the database ran for every row. These tests evaluate the old and the new
- * form in the same SELECT, over the same rows, and require identical results; the old form is
- * kept below as the oracle.
+ * listed table, which the database ran for every row. These tests evaluate the subquery form and
+ * the inlined one in the same SELECT, over the same rows, and require identical results; the
+ * subquery form is kept below as the oracle.
  *
  * Both listings are covered: objects (objects.path/key against plugin_datahub_workspaces_object)
  * and assets (assets.path/filename against plugin_datahub_workspaces_asset). The listed rows live
@@ -136,9 +136,9 @@ class WorkspaceReadPermissionConditionTest extends Unit
     }
 
     /**
-     * The semantics spelled out, independent of the oracle: the longest workspace path that the
-     * element's path starts with decides (string prefix, so /p/q also covers /p/qq), and an element
-     * whose path a workspace path starts with is readable if the longest such workspace is.
+     * The semantics spelled out, independent of the oracle: the longest workspace on or above the
+     * element decides (by folder, so /p/q does not cover /p/qq), and an element above a workspace is
+     * readable if the longest workspace below it is.
      *
      * @dataProvider elementTypes
      */
@@ -148,7 +148,7 @@ class WorkspaceReadPermissionConditionTest extends Unit
         $this->saveWorkspaces($elementType, self::NESTED_RULES);
 
         $this->assertEqualsCanonicalizing(
-            ['/', '/p', '/p/q', '/p/q/r', '/p/q/r/s', '/p/x'],
+            ['/', '/p', '/p/q', '/p/q/r', '/p/q/r/s', '/p/qq', '/p/x'],
             $this->readablePaths($elementType)
         );
     }
@@ -173,10 +173,10 @@ class WorkspaceReadPermissionConditionTest extends Unit
         $this->saveWorkspaces($elementType, self::PATTERN_RULES);
 
         // /a/bxc, /a/bzzd/e and /xy would match if _, % or \ were treated as LIKE metacharacters;
-        // /a/b, /a/b_ and /x are readable because they are string prefixes of a workspace path
+        // /a/b, /a/b_ and /x only share characters with a workspace path and are not folders above it
         $this->assertEqualsCanonicalizing(
-            ['/', '/a', '/a/b', '/a/b_c', '/a/b_c/d', '/a/b_c/d/e', '/a/b_c/d/e/f', '/a/b%d', '/a/b%d/e',
-                '/a/b%d/e/f', '/x\\y', '/x\\y/z', '/x', '/a/b_', "/it's", "/it's/x"],
+            ['/', '/a', '/a/b_c', '/a/b_c/d', '/a/b_c/d/e', '/a/b_c/d/e/f', '/a/b%d', '/a/b%d/e',
+                '/a/b%d/e/f', '/x\\y', '/x\\y/z', "/it's", "/it's/x"],
             $this->readablePaths($elementType)
         );
     }
@@ -254,15 +254,15 @@ class WorkspaceReadPermissionConditionTest extends Unit
     }
 
     /**
-     * QueryType::resolveListing()'s and AssetListing::resolveListing()'s condition before
-     * getReadPermissionCondition() replaced it. The two differed only in the tables and the
-     * column holding the element's name.
+     * The same rule as two subqueries correlated with the listed table.
      */
     private function oldCondition(string $elementType): string
     {
         $db = Db::get();
         $workspacesTable = $db->quoteIdentifier(self::workspacesTable($elementType));
-        $fullPath = $this->fullPathExpression($elementType);
+        $folder = static fn (string $path): string => "CONCAT(TRIM(TRAILING '/' FROM " . $path . "),'/')";
+        $fullPath = $folder($this->fullPathExpression($elementType));
+        $cpath = $folder($workspacesTable . '.cpath');
         $lookup = static fn (string $locate): string => '(
                 SELECT `read` from ' . $workspacesTable . '
                 WHERE ' . $workspacesTable . '.configuration = ' . $db->quote(self::CONFIG) . '
@@ -272,9 +272,9 @@ class WorkspaceReadPermissionConditionTest extends Unit
             )=1';
 
         return ' (
-            ' . $lookup('LOCATE(' . $fullPath . ',' . $workspacesTable . '.cpath)') . '
+            ' . $lookup('LOCATE(' . $fullPath . ',' . $cpath . ')') . '
             OR
-            ' . $lookup('LOCATE(' . $workspacesTable . '.cpath,' . $fullPath . ')') . '
+            ' . $lookup('LOCATE(' . $cpath . ',' . $fullPath . ')') . '
             )';
     }
 

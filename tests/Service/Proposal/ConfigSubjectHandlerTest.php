@@ -25,6 +25,7 @@ use Pimcore\Bundle\ChangeControlBundle\Draft\BranchVisibility;
 use Pimcore\Bundle\ChangeControlBundle\Hydrator\DetailHydratorRegistry;
 use Pimcore\Bundle\ChangeControlBundle\Merge\Exception\UnsupportedMergeSaveModeException;
 use Pimcore\Bundle\ChangeControlBundle\Merge\MergeSaveMode;
+use Pimcore\Bundle\ChangeControlBundle\Sdk\Exception\InvalidChangeException;
 use Pimcore\Bundle\ChangeControlBundle\Service\ChangeControlAuthoringInterface;
 use Pimcore\Bundle\ChangeControlBundle\Storage\BranchMergeRepository;
 use Pimcore\Bundle\ChangeControlBundle\Storage\BranchRepository;
@@ -236,7 +237,7 @@ class ConfigSubjectHandlerTest extends Unit
                 ConfigDocument::CREATE_MARKER => true,
             ], $this->user([]), MergeSaveMode::Publish);
             $this->fail('A create approved after the name was taken must not change the stored configuration.');
-        } catch (LogicException $e) {
+        } catch (InvalidChangeException $e) {
             $this->assertStringContainsString('Propose it again as a change', $e->getMessage());
         }
 
@@ -271,6 +272,7 @@ class ConfigSubjectHandlerTest extends Unit
     {
         $this->configurations->expects($this->never())->method('addConfiguration');
 
+        $this->expectException(InvalidChangeException::class);
         $this->expectExceptionMessage('Refusing to apply an empty state');
 
         $this->handler(new RecordingConfigPolicy())->applyMerged(
@@ -355,7 +357,7 @@ class ConfigSubjectHandlerTest extends Unit
                 MergeSaveMode::Publish,
             );
             $this->fail('A graphql configuration must not be overwritten by a webhook proposal.');
-        } catch (LogicException $e) {
+        } catch (InvalidChangeException $e) {
             $this->assertStringContainsString('belongs to a graphql configuration', $e->getMessage());
         }
 
@@ -380,7 +382,7 @@ class ConfigSubjectHandlerTest extends Unit
                 MergeSaveMode::Publish,
             );
             $this->fail('A reviewer\'s amendment must meet the adapter\'s checks too.');
-        } catch (LogicException $e) {
+        } catch (InvalidChangeException $e) {
             $this->assertSame(
                 'Refusing to apply the webhook configuration "orders": Unknown event "x".',
                 $e->getMessage(),
@@ -414,7 +416,7 @@ class ConfigSubjectHandlerTest extends Unit
                     MergeSaveMode::Publish,
                 );
                 $this->fail('A non-boolean general.active must not reach the save.');
-            } catch (LogicException $e) {
+            } catch (InvalidChangeException $e) {
                 $this->assertSame(
                     'Refusing to apply the webhook configuration "orders": general.active must be true or false.',
                     $e->getMessage(),
@@ -453,7 +455,7 @@ class ConfigSubjectHandlerTest extends Unit
                 MergeSaveMode::Publish,
             );
             $this->fail('A reference that went away while the proposal waited must not be created.');
-        } catch (LogicException $e) {
+        } catch (InvalidChangeException $e) {
             $this->assertStringEndsWith('Unknown class "y".', $e->getMessage());
         }
 
@@ -469,7 +471,7 @@ class ConfigSubjectHandlerTest extends Unit
         try {
             $this->handler($policy)->applyMerged($this->ref(), [], $this->user([]), MergeSaveMode::Publish);
             $this->fail('An empty state would remove the configuration.');
-        } catch (LogicException $e) {
+        } catch (InvalidChangeException $e) {
             $this->assertStringStartsWith('Refusing to apply an empty state', $e->getMessage());
         }
 

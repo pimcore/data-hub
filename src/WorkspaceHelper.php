@@ -388,9 +388,9 @@ final class WorkspaceHelper
     /**
      * Builds the SQL condition restricting a listing to elements the configuration may read.
      *
-     * An element is readable if, of the workspaces whose path starts with the element's full path,
-     * the one with the longest path grants read, or if the same holds for the workspaces whose path
-     * the element's full path starts with.
+     * An element is readable if, of the workspaces on or below it, the one with the longest path
+     * grants read, or if the same holds for the workspaces on or above it. Paths are compared with
+     * a trailing slash, so that a prefix match ends at a folder boundary.
      *
      * The workspaces are fetched once and inlined as literals, ordered by path length, so that the
      * longest matching path wins the CASE. Expressing the same lookup as subqueries correlated with
@@ -417,13 +417,14 @@ final class WorkspaceHelper
             return ' FALSE';
         }
 
+        $folderPath = 'CONCAT(TRIM(TRAILING \'/\' FROM ' . $fullPathExpression . '),\'/\')';
         $parentCases = '';
         $childCases = '';
         foreach ($workspaces as $workspace) {
-            $cpath = $db->quote($workspace['cpath']);
+            $cpath = $db->quote(rtrim($workspace['cpath'], '/') . '/');
             $read = $workspace['read'] === null ? 'NULL' : (int) $workspace['read'];
-            $parentCases .= ' WHEN LOCATE(' . $fullPathExpression . ',' . $cpath . ')=1 THEN ' . $read;
-            $childCases .= ' WHEN LOCATE(' . $cpath . ',' . $fullPathExpression . ')=1 THEN ' . $read;
+            $parentCases .= ' WHEN LOCATE(' . $folderPath . ',' . $cpath . ')=1 THEN ' . $read;
+            $childCases .= ' WHEN LOCATE(' . $cpath . ',' . $folderPath . ')=1 THEN ' . $read;
         }
 
         return ' ((CASE' . $parentCases . ' END)=1 OR (CASE' . $childCases . ' END)=1)';
