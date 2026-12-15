@@ -16,8 +16,8 @@ namespace Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration;
 
 use GraphQL\Error\UserError;
 use Pimcore\Bundle\DataHubBundle\Configuration;
-use Pimcore\Bundle\DataHubBundle\Proposal\ColumnFieldResolver;
 use Pimcore\Db;
+use Pimcore\Model\DataObject\ClassDefinition;
 use Pimcore\Model\DataObject\ClassDefinition\Data\Classificationstore as ClassificationstoreField;
 use Pimcore\Model\DataObject\Classificationstore\CollectionConfig;
 use Pimcore\Model\DataObject\Classificationstore\CollectionGroupRelation;
@@ -75,24 +75,15 @@ final class ConfigurationResolver
             return $this->storeIds;
         }
 
-        $fields = new ColumnFieldResolver();
         $ids = [];
         foreach ($this->configuration->getQueryEntities() as $className) {
             $class = null;
-            foreach ($this->configuration->getQueryColumnConfig($className)['columns'] ?? [] as $column) {
-                $attributes = $column['attributes'] ?? null;
-                if (($column['isOperator'] ?? false) || !is_array($attributes)
-                    || ($attributes['dataType'] ?? null) !== 'classificationstore') {
-                    continue;
-                }
-
-                // a class whose definition cannot be loaded exposes no field to read a store from, so it reaches none
-                $class ??= $this->classReader->byName((string) $className);
-                $field = $class !== null ? $fields->field($class, (string) ($attributes['attribute'] ?? '')) : null;
-                if ($field instanceof ClassificationstoreField) {
-                    $ids[$field->getStoreId()] = true;
-                }
-            }
+            $this->collectStoreIds(
+                $this->configuration->getQueryColumnConfig($className)['columns'] ?? [],
+                (string) $className,
+                $class,
+                $ids
+            );
         }
 
         $ids = array_keys($ids);
@@ -101,6 +92,41 @@ final class ConfigurationResolver
         $this->storeIds = $ids;
 
         return $ids;
+    }
+
+    /**
+     * @param array<int, mixed> $columns the columns of a class, or the children of an operator
+     * @param array<int, true> $ids
+     */
+    private function collectStoreIds(array $columns, string $className, ?ClassDefinition &$class, array &$ids): void
+    {
+        foreach ($columns as $column) {
+            $attributes = $column['attributes'] ?? null;
+            if (!is_array($attributes)) {
+                continue;
+            }
+
+            if ($column['isOperator'] ?? false) {
+                $children = $attributes['children'] ?? null;
+                if (is_array($children)) {
+                    $this->collectStoreIds($children, $className, $class, $ids);
+                }
+
+                continue;
+            }
+
+            if (($attributes['dataType'] ?? null) !== 'classificationstore') {
+                continue;
+            }
+
+            // a class whose definition cannot be loaded exposes no field to read a store from, so it reaches none
+            $class ??= $this->classReader->byName($className);
+            $name = (string) ($attributes['attribute'] ?? '');
+            $field = $class !== null ? $this->classReader->field($class, $name) : null;
+            if ($field instanceof ClassificationstoreField) {
+                $ids[$field->getStoreId()] = true;
+            }
+        }
     }
 
     public function stores(array $args): array

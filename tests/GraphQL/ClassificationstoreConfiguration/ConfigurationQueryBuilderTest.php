@@ -538,6 +538,25 @@ class ConfigurationQueryBuilderTest extends Unit
         $this->assertSame(1, $nodes[0]['groups']['totalCount']);
     }
 
+    public function testAStoreReachedOnlyThroughAnOperatorChildIsInScope(): void
+    {
+        $store = $this->fixtureStore(false);
+        $this->publish('DatahubCsOperatorClass', $store, false);
+        $field = self::CS_FIELD . $store->getId();
+        $configuration = $this->createMock(Configuration::class);
+        $configuration->method('getQueryEntities')->willReturn(['DatahubCsOperatorClass']);
+        $configuration->method('getQueryColumnConfig')->willReturn(['columns' => [[
+            'isOperator' => true,
+            'attributes' => ['children' => [[
+                'isOperator' => false,
+                'attributes' => ['attribute' => $field, 'dataType' => 'classificationstore'],
+            ]]],
+        ]]]);
+        $resolver = new ConfigurationResolver($configuration, new StoreLoader(), $this->resolverReader());
+
+        $this->assertSame($store->getId(), $resolver->getStore($store->getId())?->getId());
+    }
+
     public function testAnOutOfScopeStoreResolvesToNullWithoutAnError(): void
     {
         $this->fixtureStore();
@@ -566,6 +585,7 @@ class ConfigurationQueryBuilderTest extends Unit
         $name = self::SCOPE_CLASS . str_replace('.', '', uniqid('', true));
         $field = new ClassificationstoreField();
         $field->setName(self::CS_FIELD);
+        $field->setTitle(self::CS_FIELD);
         $field->setStoreId($store->getId());
         $panel = new ClassDefinition\Layout\Panel();
         $panel->setName('layout');
@@ -643,26 +663,35 @@ class ConfigurationQueryBuilderTest extends Unit
             )]
         );
 
-        $reader = $this->createMock(ClassDefinitionReader::class);
-        $reader->method('byName')->willReturnCallback(function (string $name) use ($classes) {
-            $definition = $this->createMock(ClassDefinition::class);
-            $definition->method('getFieldDefinition')->willReturnCallback(
-                function (string $field) use ($classes, $name) {
-                    $storeId = $classes[$name]['defined'][$field] ?? null;
-                    if ($storeId === null) {
-                        return null;
-                    }
-                    $definition = $this->createMock(ClassificationstoreField::class);
-                    $definition->method('getStoreId')->willReturn($storeId);
+        $reader = $this->resolverReader();
 
-                    return $definition;
-                }
-            );
+        return new ConfigurationResolver($configuration, new StoreLoader(), $reader);
+    }
+
+    private function resolverReader(): ClassDefinitionReader
+    {
+        $classes = $this->published;
+        $reader = $this->createMock(ClassDefinitionReader::class);
+        $reader->method('byName')->willReturnCallback(function (string $name) {
+            $definition = $this->createMock(ClassDefinition::class);
+            $definition->method('getName')->willReturn($name);
 
             return $definition;
         });
+        $reader->method('field')->willReturnCallback(
+            function (ClassDefinition $class, string $field) use ($classes) {
+                $storeId = $classes[$class->getName()]['defined'][$field] ?? null;
+                if ($storeId === null) {
+                    return null;
+                }
+                $definition = $this->createMock(ClassificationstoreField::class);
+                $definition->method('getStoreId')->willReturn($storeId);
 
-        return new ConfigurationResolver($configuration, new StoreLoader(), $reader);
+                return $definition;
+            }
+        );
+
+        return $reader;
     }
 
     private function publish(string $class, StoreConfig $store, bool $exposed = true): void
