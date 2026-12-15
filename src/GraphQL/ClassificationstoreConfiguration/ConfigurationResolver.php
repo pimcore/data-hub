@@ -98,7 +98,9 @@ final class ConfigurationResolver
         $ids = array_keys($ids);
         sort($ids);
 
-        return $this->storeIds = $ids;
+        $this->storeIds = $ids;
+
+        return $ids;
     }
 
     public function stores(array $args): array
@@ -107,8 +109,7 @@ final class ConfigurationResolver
 
         return $this->page(
             self::STORES,
-            $ids === [] ? '1 = 0' : 't.id IN (' . implode(',', $ids) . ')',
-            [],
+            [$ids === [] ? '1 = 0' : 't.id IN (' . implode(',', $ids) . ')', []],
             $args,
             LabelEntityType::Store,
             fn (array $ids) => $this->byIds(new StoreConfig\Listing(), $ids),
@@ -119,8 +120,7 @@ final class ConfigurationResolver
     {
         return $this->page(
             CollectionConfig\Dao::TABLE_NAME_COLLECTIONS . ' t',
-            self::STORE_ID,
-            [$store->getId()],
+            [self::STORE_ID, [$store->getId()]],
             $args,
             LabelEntityType::Collection,
             fn (array $ids) => $this->byIds(new CollectionConfig\Listing(), $ids)
@@ -131,8 +131,7 @@ final class ConfigurationResolver
     {
         return $this->page(
             GroupConfig\Dao::TABLE_NAME_GROUPS . ' t',
-            self::STORE_ID,
-            [$store->getId()],
+            [self::STORE_ID, [$store->getId()]],
             $args,
             LabelEntityType::Group,
             fn (array $ids) => $this->byIds(new GroupConfig\Listing(), $ids)
@@ -143,8 +142,7 @@ final class ConfigurationResolver
     {
         return $this->page(
             SubGroupConfig\Dao::TABLE_NAME_SUBGROUPS . ' t',
-            self::STORE_ID,
-            [$store->getId()],
+            [self::STORE_ID, [$store->getId()]],
             $args,
             LabelEntityType::SubGroup,
             fn (array $ids) => $this->byIds(new SubGroupConfig\Listing(), $ids)
@@ -158,8 +156,7 @@ final class ConfigurationResolver
     {
         return $this->page(
             KeyConfig\Dao::TABLE_NAME_KEYS . ' t',
-            self::STORE_ID,
-            [$store->getId()],
+            [self::STORE_ID, [$store->getId()]],
             $args,
             LabelEntityType::Key,
             fn (array $ids) => $this->keysByIds($ids)
@@ -171,8 +168,7 @@ final class ConfigurationResolver
         return $this->page(
             GroupConfig\Dao::TABLE_NAME_GROUPS . ' t INNER JOIN '
                 . CollectionGroupRelation\Dao::TABLE_NAME_RELATIONS . ' r ON r.groupId = t.id',
-            'r.colId = ?',
-            [$collection->getId()],
+            ['r.colId = ?', [$collection->getId()]],
             $args,
             LabelEntityType::Group,
             fn (array $ids) => $this->byIds(new GroupConfig\Listing(), $ids),
@@ -185,8 +181,7 @@ final class ConfigurationResolver
         return $this->page(
             KeyConfig\Dao::TABLE_NAME_KEYS . ' t INNER JOIN '
                 . KeyGroupRelation\Dao::TABLE_NAME_RELATIONS . ' r ON r.keyId = t.id',
-            'r.groupId = ?',
-            [$group->getId()],
+            ['r.groupId = ?', [$group->getId()]],
             $args,
             LabelEntityType::Key,
             fn (array $ids) => $this->keysByIds($ids),
@@ -307,20 +302,20 @@ final class ConfigurationResolver
     }
 
     /**
-     * @param array<int, mixed> $params
+     * @param array{0: string, 1: array<int, mixed>} $filter the WHERE condition and its parameters
      * @param callable(array<int, int>): array<int, object> $load
      * @param array<string, string> $edgeColumns edge field => selected column of the relation
      */
     private function page(
         string $from,
-        string $where,
-        array $params,
+        array $filter,
         array $args,
         LabelEntityType $type,
         callable $load,
         string $order = 't.id',
         array $edgeColumns = [],
     ): array {
+        [$where, $params] = $filter;
         $limit = $this->limit($args);
         $db = Db::get();
         $total = (int) $db->fetchOne('SELECT COUNT(*) FROM ' . $from . ' WHERE ' . $where, $params);

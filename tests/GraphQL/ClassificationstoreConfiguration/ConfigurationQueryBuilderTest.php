@@ -66,7 +66,8 @@ class ConfigurationQueryBuilderTest extends Unit
 
     private const LISTING_FIELD = 'getClassificationstoreConfigurationListing';
 
-    private const GROUP_KEYS_QUERY = ') { groups { edges { node { id keys { edges { subGroup node { id name } } } } } } } }';
+    private const GROUP_KEYS_QUERY = ') { groups { edges { node { id keys'
+        . ' { edges { subGroup node { id name } } } } } } } }';
 
     /**
      * @var array<string, array{defined: array<string, int>, exposed: list<string>}> published classes by name
@@ -110,7 +111,9 @@ class ConfigurationQueryBuilderTest extends Unit
             $this->assertSame(['first', 'after'], array_map(static fn ($arg) => $arg->name, $definition->args), $field);
             $this->assertSame(['edges', 'totalCount'], $definition->getType()->getFieldNames(), $field);
             $edge = $definition->getType()->getField('edges')->getType()->getWrappedType();
-            $edgeFields = $owner === self::GROUP && $field === 'keys' ? ['cursor', 'node', 'subGroup'] : ['cursor', 'node'];
+            $edgeFields = $owner === self::GROUP && $field === 'keys'
+                ? ['cursor', 'node', 'subGroup']
+                : ['cursor', 'node'];
             $this->assertSame($edgeFields, $edge->getFieldNames(), $field);
             $this->assertSame('ClassificationstoreConfig' . $node, $edge->getField('node')->getType()->name, $field);
         }
@@ -435,7 +438,9 @@ class ConfigurationQueryBuilderTest extends Unit
     public function testAKeyPublishesItsLocalizedFlagAndNullWhereItHasNone(): void
     {
         $store = $this->fixtureStore();
-        $this->key($store, 'cs-localized', 'input', true, null, null, false, true);
+        $localized = $this->key($store, 'cs-localized', 'input', true);
+        $localized->setLocalized(true);
+        $localized->save();
         $this->key($store, 'cs-inherits', 'input', true);
 
         $keys = $this->execute(
@@ -500,7 +505,8 @@ class ConfigurationQueryBuilderTest extends Unit
         }
 
         $groups = $this->execute(
-            self::QUERY_BY_ID . $store->getId() . ') { groups { edges { node { id labels { language title description } } } } } }'
+            self::QUERY_BY_ID . $store->getId()
+                . ') { groups { edges { node { id labels { language title description } } } } } }'
         )[self::QUERY_FIELD]['groups']['edges'];
 
         $labels = array_column(array_column($groups, 'node'), 'labels', 'id');
@@ -733,14 +739,12 @@ class ConfigurationQueryBuilderTest extends Unit
         ?string $identifier = null,
         ?array $metadata = null,
         bool $withoutIdentifier = false,
-        ?bool $localized = null,
     ): KeyConfig {
         $key = new KeyConfig();
         $key->setStoreId($store->getId());
         $key->setName($name);
         $key->setType($type);
         $key->setEnabled($enabled);
-        $key->setLocalized($localized);
         if ($identifier !== null) {
             $key->setIdentifier($identifier);
         }
