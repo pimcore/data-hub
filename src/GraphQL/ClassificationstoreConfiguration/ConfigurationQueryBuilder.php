@@ -61,14 +61,16 @@ final class ConfigurationQueryBuilder
         $key = $this->entity('Key', LabelEntityType::Key, [
             'identifier' => $this->identifierField(),
             'type' => ['type' => Type::string(), self::RESOLVE => static fn ($entity) => $entity->getType()],
+            'localized' => ['type' => Type::boolean(), self::RESOLVE => static fn ($entity) => $entity->getLocalized()],
             'enabled' => ['type' => Type::boolean(), self::RESOLVE => static fn ($entity) => $entity->getEnabled()],
         ]);
         $keys = $this->connection('Key', $key);
+        $groupKeys = $this->connection('GroupKey', $key, ['subGroup' => Type::string()]);
 
         $group = $this->entity('Group', LabelEntityType::Group, [
             'identifier' => $this->identifierField(),
             'keys' => [
-                'type' => $keys,
+                'type' => $groupKeys,
                 'args' => $this->firstAfter(),
                 self::RESOLVE => fn ($group, array $args) => $this->resolver->groupKeys($group, $args),
             ],
@@ -76,6 +78,7 @@ final class ConfigurationQueryBuilder
         $groups = $this->connection('Group', $group);
 
         $collection = $this->entity('Collection', LabelEntityType::Collection, [
+            'identifier' => $this->identifierField(),
             'groups' => [
                 'type' => $groups,
                 'args' => $this->firstAfter(),
@@ -84,10 +87,11 @@ final class ConfigurationQueryBuilder
         ]);
         $collections = $this->connection('Collection', $collection);
 
-        $subGroup = $this->entity('SubGroup', LabelEntityType::SubGroup, []);
+        $subGroup = $this->entity('SubGroup', LabelEntityType::SubGroup, ['identifier' => $this->identifierField()]);
         $subGroups = $this->connection('SubGroup', $subGroup);
 
         $store = $this->entity('Store', LabelEntityType::Store, [
+            'identifier' => $this->identifierField(),
             'collections' => $this->storeList($collections, 'collections'),
             'groups' => $this->storeList($groups, 'groups'),
             'subGroups' => $this->storeList($subGroups, 'subGroups'),
@@ -166,11 +170,14 @@ final class ConfigurationQueryBuilder
         return new ObjectType(['name' => self::PREFIX . $name, 'fields' => $fields]);
     }
 
-    private function connection(string $name, ObjectType $node): ObjectType
+    /**
+     * @param array<string, mixed> $edgeFields
+     */
+    private function connection(string $name, ObjectType $node, array $edgeFields = []): ObjectType
     {
         $edge = new ObjectType([
             'name' => self::PREFIX . $name . 'Edge',
-            'fields' => ['cursor' => Type::string(), 'node' => $node],
+            'fields' => ['cursor' => Type::string(), 'node' => $node] + $edgeFields,
         ]);
 
         return new ObjectType([

@@ -17,8 +17,10 @@ use GraphQL\Type\Definition\Type;
 use Pimcore\Bundle\DataHubBundle\Configuration;
 use Pimcore\Bundle\DataHubBundle\Event\GraphQL\Model\QueryTypeEvent;
 use Pimcore\Bundle\DataHubBundle\Event\GraphQL\QueryEvents;
+use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration\ClassDefinitionReader;
 use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration\ConfigurationQueryBuilder;
 use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration\ConfigurationResolver;
+use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration\StoreLoader;
 use Pimcore\Bundle\DataHubBundle\GraphQL\ClassTypeDefinitions;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Resolver\AssetListing;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Resolver\QueryType as QueryTypeResolver;
@@ -479,7 +481,7 @@ final class QueryType extends ObjectType
         }
 
         $builder = new ConfigurationQueryBuilder(
-            new ConfigurationResolver(),
+            new ConfigurationResolver($context['configuration'], new StoreLoader(), new ClassDefinitionReader()),
             (bool) ($entities[self::CS_CUSTOM_METADATA]['read'] ?? false)
         );
 

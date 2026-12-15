@@ -14,7 +14,11 @@ declare(strict_types=1);
 
 namespace Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration;
 
+use GraphQL\Error\UserError;
+use Pimcore\Bundle\DataHubBundle\Configuration;
+use Pimcore\Bundle\DataHubBundle\Proposal\ColumnFieldResolver;
 use Pimcore\Db;
+use Pimcore\Model\DataObject\ClassDefinition\Data\Classificationstore as ClassificationstoreField;
 use Pimcore\Model\DataObject\Classificationstore\CollectionConfig;
 use Pimcore\Model\DataObject\Classificationstore\CollectionGroupRelation;
 use Pimcore\Model\DataObject\Classificationstore\GroupConfig;
@@ -24,7 +28,6 @@ use Pimcore\Model\DataObject\Classificationstore\Label;
 use Pimcore\Model\DataObject\Classificationstore\LabelEntityType;
 use Pimcore\Model\DataObject\Classificationstore\StoreConfig;
 use Pimcore\Model\DataObject\Classificationstore\SubGroupConfig;
-use Pimcore\Tool;
 
 /**
  * Reads the Classification Store configuration for the configuration query. Nothing here looks at a
@@ -44,16 +47,67 @@ final class ConfigurationResolver
     /** @var array<string, array<int, true>> ids of the pages served whose labels were not asked for yet, by type */
     private array $pending = [];
 
+    private const DEFAULT_PAGE_SIZE = 100;
+
+    /** @var array<int, int>|null the published store ids; the endpoint's classes do not change within a request */
+    private ?array $storeIds = null;
+
+    public function __construct(
+        private readonly Configuration $configuration,
+        private readonly StoreLoader $storeLoader,
+        private readonly ClassDefinitionReader $classReader,
+    ) {
+    }
+
     public function getStore(int $id): ?StoreConfig
     {
-        return StoreConfig::getById($id);
+        return in_array($id, $this->storeIds(), true) ? $this->storeLoader->byId($id) : null;
+    }
+
+    /**
+     * The stores the classificationstore columns of the endpoint's published classes reach, ascending.
+     *
+     * @return array<int, int>
+     */
+    private function storeIds(): array
+    {
+        if ($this->storeIds !== null) {
+            return $this->storeIds;
+        }
+
+        $fields = new ColumnFieldResolver();
+        $ids = [];
+        foreach ($this->configuration->getQueryEntities() as $className) {
+            $class = null;
+            foreach ($this->configuration->getQueryColumnConfig($className)['columns'] ?? [] as $column) {
+                $attributes = $column['attributes'] ?? null;
+                if (($column['isOperator'] ?? false) || !is_array($attributes)
+                    || ($attributes['dataType'] ?? null) !== 'classificationstore') {
+                    continue;
+                }
+
+                // a class whose definition cannot be loaded exposes no field to read a store from, so it reaches none
+                $class ??= $this->classReader->byName((string) $className);
+                $field = $class !== null ? $fields->field($class, (string) ($attributes['attribute'] ?? '')) : null;
+                if ($field instanceof ClassificationstoreField) {
+                    $ids[$field->getStoreId()] = true;
+                }
+            }
+        }
+
+        $ids = array_keys($ids);
+        sort($ids);
+
+        return $this->storeIds = $ids;
     }
 
     public function stores(array $args): array
     {
+        $ids = $this->storeIds();
+
         return $this->page(
             self::STORES,
-            '1 = 1',
+            $ids === [] ? '1 = 0' : 't.id IN (' . implode(',', $ids) . ')',
             [],
             $args,
             LabelEntityType::Store,
@@ -121,7 +175,8 @@ final class ConfigurationResolver
             [$collection->getId()],
             $args,
             LabelEntityType::Group,
-            fn (array $ids) => $this->byIds(new GroupConfig\Listing(), $ids)
+            fn (array $ids) => $this->byIds(new GroupConfig\Listing(), $ids),
+            'r.sorter, t.id',
         );
     }
 
@@ -134,12 +189,14 @@ final class ConfigurationResolver
             [$group->getId()],
             $args,
             LabelEntityType::Key,
-            fn (array $ids) => $this->keysByIds($ids)
+            fn (array $ids) => $this->keysByIds($ids),
+            'r.sorter, t.id',
+            ['subGroup' => 'r.subGroup'],
         );
     }
 
     /**
-     * One entry per configured language; title and description are null where no row is stored.
+     * One entry per stored label row, by ascending language; description is null where the row has none.
      *
      * @return array<int, array{language: string, title: ?string, description: ?string}>
      */
@@ -164,12 +221,13 @@ final class ConfigurationResolver
             }
         }
 
+        ksort($stored);
         $labels = [];
-        foreach (Tool::getValidLanguages() as $language) {
+        foreach ($stored as $language => $label) {
             $labels[] = [
-                'language' => $language,
-                'title' => isset($stored[$language]) ? $stored[$language]->getTitle() : null,
-                'description' => isset($stored[$language]) ? $stored[$language]->getDescription() : null,
+                'language' => (string) $language,
+                'title' => $label->getTitle(),
+                'description' => $label->getDescription(),
             ];
         }
 
@@ -251,6 +309,7 @@ final class ConfigurationResolver
     /**
      * @param array<int, mixed> $params
      * @param callable(array<int, int>): array<int, object> $load
+     * @param array<string, string> $edgeColumns edge field => selected column of the relation
      */
     private function page(
         string $from,
@@ -259,24 +318,35 @@ final class ConfigurationResolver
         array $args,
         LabelEntityType $type,
         callable $load,
+        string $order = 't.id',
+        array $edgeColumns = [],
     ): array {
+        $limit = $this->limit($args);
         $db = Db::get();
         $total = (int) $db->fetchOne('SELECT COUNT(*) FROM ' . $from . ' WHERE ' . $where, $params);
 
-        $limit = isset($args['first']) ? max(0, (int) $args['first']) : PHP_INT_MAX;
         $offset = isset($args['after']) ? max(0, (int) $args['after']) : 0;
-        $ids = $db->fetchFirstColumn(
-            'SELECT t.id FROM ' . $from . ' WHERE ' . $where . ' ORDER BY t.id LIMIT ' . $limit . ' OFFSET ' . $offset,
+        $select = 't.id AS id';
+        foreach ($edgeColumns as $field => $column) {
+            $select .= ', ' . $column . ' AS ' . $field;
+        }
+        $rows = $db->fetchAllAssociative(
+            'SELECT ' . $select . ' FROM ' . $from . ' WHERE ' . $where . ' ORDER BY ' . $order
+                . ' LIMIT ' . $limit . ' OFFSET ' . $offset,
             $params
         );
+        $ids = array_column($rows, 'id');
 
         // one listing query for the whole page, instead of one model query per edge
         $nodes = $ids === [] ? [] : $load(array_map('intval', $ids));
         $edges = [];
-        foreach ($ids as $id) {
-            $node = $nodes[(int) $id] ?? null;
+        foreach ($rows as $row) {
+            $node = $nodes[(int) $row['id']] ?? null;
             if ($node !== null) {
-                $edges[] = ['cursor' => $type->value . '-' . $id, 'node' => $node];
+                $edges[] = [
+                    'cursor' => $type->value . '-' . $row['id'],
+                    'node' => $node,
+                ] + array_diff_key($row, ['id' => true]);
             }
         }
 
@@ -286,5 +356,20 @@ final class ConfigurationResolver
         }
 
         return ['edges' => $edges, 'totalCount' => $total];
+    }
+
+    /**
+     * Without `first` a page holds at most the default size; a larger `first` is honoured in full.
+     */
+    private function limit(array $args): int
+    {
+        if (!isset($args['first'])) {
+            return self::DEFAULT_PAGE_SIZE;
+        }
+        if ((int) $args['first'] < 1) {
+            throw new UserError('The argument `first` must be 1 or greater.');
+        }
+
+        return (int) $args['first'];
     }
 }
