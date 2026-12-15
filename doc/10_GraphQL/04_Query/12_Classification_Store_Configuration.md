@@ -34,6 +34,12 @@ Every entity, the store included, has `labels`: one entry per language configure
 `title` and `description`. Both are `null` where no label is stored for that language; the name of the entity is not
 used as a replacement.
 
+These fields do not duplicate one another. `name` and `identifier` are the non-localized technical identity of the
+entity; the top-level `description` is the entity's own language-independent column, not a copy of a label. `labels`
+is the per-language overlay on top of them, carrying the `title` and the `description` stored for one language, and it
+falls back to neither — as above, a missing label stays `null`. A key also stores a `title` column of its own; it
+serves an internal purpose and is not published among these configuration fields.
+
 ## Custom Metadata
 
 If the `Classification Store Custom Metadata` setting is also enabled, collections, groups, sub groups and keys have a
