@@ -16,7 +16,6 @@ namespace Pimcore\Bundle\DataHubBundle\Tests\GraphQL\ClassificationstoreType;
 
 use Codeception\Test\Unit;
 use GraphQL\Type\Definition\Type;
-use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreFeatureType\Helper;
 use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreType\Feature;
 use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreType\Group;
 use Pimcore\Bundle\DataHubBundle\Tests\GraphQL\ServiceStubTrait;
@@ -24,10 +23,10 @@ use Pimcore\Model\DataObject\Classificationstore\GroupConfig;
 use Pimcore\Model\DataObject\Classificationstore\StoreConfig;
 
 /**
- * The group identifier is published next to the deprecated integer `id` of csGroup. The entries the
- * type resolves are the group arrays built by the classification store field generator
- * (DataObjectQueryFieldConfigGenerator/Classificationstore.php:59-65), so the resolver is exercised
- * with such an array.
+ * csGroup publishes the identifier of the group configuration and no longer publishes an `id`.
+ * The type resolves its fields from the group arrays that the classification store field generator
+ * builds (DataObjectQueryFieldConfigGenerator/Classificationstore.php:59-65), so the fixture hands
+ * the resolver such an array.
  *
  * @internal
  */
@@ -70,25 +69,18 @@ class GroupIdentifierTest extends Unit
         $this->store = null;
     }
 
-    public function testGroupPublishesIdentifierAsNullableStringNextToTheDeprecatedId(): void
+    public function testGroupPublishesIdentifierAsNullableStringAndNoId(): void
     {
         $identifier = $this->group->getField(self::IDENTIFIER);
         $this->assertSame(Type::string(), $identifier->getType());
         $this->assertFalse($identifier->isDeprecated());
 
-        $id = $this->group->getField(self::ID);
-        $this->assertSame(Type::int(), $id->getType());
-        $this->assertTrue($id->isDeprecated());
-        $this->assertSame(Helper::getIdDeprecationReason(), $id->deprecationReason);
-    }
+        $this->assertFalse($this->group->hasField(self::ID));
 
-    /**
-     * `id` keeps being read from the group array by the default field resolver, the deprecation does
-     * not put a resolver of its own in front of it.
-     */
-    public function testIdKeepsResolvingFromTheGroupEntry(): void
-    {
-        $this->assertNull($this->group->getField(self::ID)->resolveFn);
+        foreach ($this->group->getFields() as $name => $field) {
+            $this->assertFalse($field->isDeprecated(), $name);
+            $this->assertNull($field->deprecationReason, $name);
+        }
     }
 
     public function testIdentifierResolvesToTheIdentifierOfTheGroupConfig(): void

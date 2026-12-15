@@ -33,7 +33,7 @@ use Pimcore\Model\DataObject\Classificationstore\KeyConfig;
 use Pimcore\Model\DataObject\Classificationstore\StoreConfig;
 
 /**
- * The key identifier is published next to the deprecated integer `id` on the csFeature* object types
+ * The key identifier is published on the csFeature* object types
  * and on csFeatureInterface. Every csFeature* type merges the same field map
  * (Helper::getCommonFields(), see ClassificationstoreFeatureType/StringType.php:35), so the map is
  * asserted directly; the per-type assertions cover the types that build without a wired Service -
@@ -49,6 +49,8 @@ class FeatureIdentifierTest extends Unit
     private const ID = 'id';
 
     private const IDENTIFIER = 'identifier';
+
+    private const TITLE = 'title';
 
     private const CHECKBOX_TYPE = 'csFeatureCheckbox';
 
@@ -75,82 +77,109 @@ class FeatureIdentifierTest extends Unit
         $this->store = null;
     }
 
-    public function testCommonFieldsPublishIdentifierAsNullableStringNextToTheDeprecatedId(): void
+    public function testCommonFieldsPublishNoIdAndNothingDeprecated(): void
     {
         $fields = Helper::getCommonFields();
 
         $this->assertSame(Type::string(), $fields[self::IDENTIFIER]['type']);
-        $this->assertArrayNotHasKey('deprecationReason', $fields[self::IDENTIFIER]);
+        $this->assertArrayNotHasKey(self::ID, $fields);
 
-        $this->assertSame(Type::int(), $fields[self::ID]['type']);
-        $this->assertSame(Helper::getIdDeprecationReason(), $fields[self::ID]['deprecationReason']);
+        foreach ($fields as $name => $field) {
+            $this->assertArrayNotHasKey('deprecationReason', $field, $name);
+        }
     }
 
-    public function testTheDeprecationReasonNamesTheReplacementAndTheRemovalRelease(): void
+    public function testTheMarkerOfTheRemovedIdIsGone(): void
     {
-        $this->assertStringContainsString(self::IDENTIFIER, Helper::getIdDeprecationReason());
-        $this->assertStringContainsString('2027.1', Helper::getIdDeprecationReason());
+        $this->assertFalse(method_exists(Helper::class, 'getIdDeprecationReason'));
+        $this->assertFalse(defined(Helper::class . '::ID_DEPRECATION_REASON'));
     }
 
-    public function testTheFeatureTypesBuiltWithoutAServicePublishIdentifierAndKeepIdAsADeprecatedInt(): void
+    public function testTitleStaysPublishedAndResolvesToTheTitleOfTheKey(): void
+    {
+        $fields = Helper::getCommonFields();
+        $this->assertSame(Type::string(), $fields[self::TITLE]['type']);
+        $this->assertArrayNotHasKey('deprecationReason', $fields[self::TITLE]);
+
+        $keyId = $this->createKeyConfig('datahub_feature_title', 'A key title');
+
+        $this->assertSame('A key title', $this->resolve(self::TITLE, $this->createDescriptor($keyId)));
+    }
+
+    public function testTheFeatureTypesBuiltWithoutAServicePublishIdentifierAndNoId(): void
     {
         foreach (array_merge($this->featureTypes(), $this->addedTypes()) as $type) {
             $identifier = $type->getField(self::IDENTIFIER);
             $this->assertSame(Type::string(), $identifier->getType(), $type->name);
             $this->assertFalse($identifier->isDeprecated(), $type->name);
 
-            $id = $type->getField(self::ID);
-            $this->assertSame(Type::int(), $id->getType(), $type->name);
-            $this->assertTrue($id->isDeprecated(), $type->name);
-            $this->assertSame(Helper::getIdDeprecationReason(), $id->deprecationReason, $type->name);
+            $this->assertFalse($type->hasField(self::ID), $type->name);
+            $this->assertTrue($type->hasField(self::TITLE), $type->name);
         }
     }
 
-    /**
-     * The interface and the object types have to agree: a field deprecated on one and not on the
-     * other shows the same field as deprecated and not deprecated in a single introspection pass.
-     */
-    public function testTheInterfaceDeclaresIdAndIdentifierExactlyLikeTheObjectTypes(): void
+    public function testTheInterfaceDeclaresIdentifierExactlyLikeTheObjectTypes(): void
     {
         $interface = CsFeature::getInstance();
         $commonFields = Helper::getCommonFields();
 
-        foreach ([self::ID, self::IDENTIFIER] as $fieldName) {
-            $interfaceField = $interface->getField($fieldName);
-
-            $this->assertSame($commonFields[$fieldName]['type'], $interfaceField->getType(), $fieldName);
-            $this->assertSame(
-                $commonFields[$fieldName]['deprecationReason'] ?? null,
-                $interfaceField->deprecationReason,
-                $fieldName
-            );
-        }
+        $this->assertFalse($interface->hasField(self::ID));
+        $this->assertTrue($interface->hasField(self::TITLE));
+        $this->assertSame($commonFields[self::IDENTIFIER]['type'], $interface->getField(self::IDENTIFIER)->getType());
+        $this->assertFalse($interface->getField(self::IDENTIFIER)->isDeprecated());
     }
 
-    public function testIntrospectionReportsTheDeprecatedIdOnlyWithIncludeDeprecated(): void
+    public function testIntrospectionListsNoIdAndNothingDeprecated(): void
     {
         $schema = $this->buildSchema();
         $schema->assertValid();
 
-        $withDeprecated = $this->introspectFields($schema, true);
-        $this->assertTrue($withDeprecated[self::ID]['isDeprecated']);
-        $this->assertSame(Helper::getIdDeprecationReason(), $withDeprecated[self::ID]['deprecationReason']);
-        $this->assertFalse($withDeprecated[self::IDENTIFIER]['isDeprecated']);
-        $this->assertNull($withDeprecated[self::IDENTIFIER]['deprecationReason']);
+        $fields = $this->introspectFields($schema, true);
+        $this->assertArrayNotHasKey(self::ID, $fields);
+        $this->assertArrayHasKey(self::IDENTIFIER, $fields);
+        $this->assertArrayHasKey(self::TITLE, $fields);
 
-        $default = $this->introspectFields($schema, false);
-        $this->assertArrayNotHasKey(self::ID, $default);
-        $this->assertArrayHasKey(self::IDENTIFIER, $default);
+        foreach ($fields as $name => $field) {
+            $this->assertFalse($field['isDeprecated'], $name);
+            $this->assertNull($field['deprecationReason'], $name);
+        }
     }
 
-    public function testIdentifierResolvesToTheIdentifierOfTheKeyWhileIdKeepsResolvingToTheKeyId(): void
+    public function testAQueryResolvesIdentifierAndNameAndRejectsId(): void
+    {
+        $identifier = 'datahub_feature_query';
+        $keyId = $this->createKeyConfig($identifier);
+        $keyName = KeyConfig::getById($keyId)->getName();
+        $descriptor = $this->createDescriptor($keyId);
+
+        $schema = new Schema([
+            'query' => new ObjectType([
+                'name' => 'FeatureIdentifierTestQuery',
+                'fields' => [
+                    'feature' => [
+                        'type' => CheckboxType::getInstance(),
+                        'resolve' => static fn () => $descriptor,
+                    ],
+                ],
+            ]),
+            'types' => [CsFeature::getInstance()],
+        ]);
+
+        $result = GraphQL::executeQuery($schema, '{ feature { identifier name } }')->toArray();
+        $this->assertArrayNotHasKey('errors', $result);
+        $this->assertSame(['identifier' => $identifier, 'name' => $keyName], $result['data']['feature']);
+
+        $rejected = GraphQL::executeQuery($schema, '{ feature { id } }')->toArray();
+        $this->assertArrayHasKey('errors', $rejected);
+    }
+
+    public function testIdentifierResolvesToTheIdentifierOfTheKey(): void
     {
         $identifier = 'datahub_feature_identifier';
         $keyId = $this->createKeyConfig($identifier);
         $descriptor = $this->createDescriptor($keyId);
 
         $this->assertSame($identifier, $this->resolve(self::IDENTIFIER, $descriptor));
-        $this->assertSame($keyId, $this->resolve(self::ID, $descriptor));
     }
 
     public function testIdentifierResolvesToNullForAKeyWithoutAnIdentifier(): void
@@ -255,7 +284,7 @@ class FeatureIdentifierTest extends Unit
         return $descriptor;
     }
 
-    private function createKeyConfig(?string $identifier): int
+    private function createKeyConfig(?string $identifier, ?string $title = null): int
     {
         if ($this->store === null) {
             $this->store = new StoreConfig();
@@ -267,6 +296,9 @@ class FeatureIdentifierTest extends Unit
         $keyConfig->setStoreId($this->store->getId());
         $keyConfig->setName('datahub-feature-identifier-' . uniqid());
         $keyConfig->setType('checkbox');
+        if ($title !== null) {
+            $keyConfig->setTitle($title);
+        }
 
         if ($identifier === null) {
             // KeyConfig::save() generates an identifier for every entity it creates, and

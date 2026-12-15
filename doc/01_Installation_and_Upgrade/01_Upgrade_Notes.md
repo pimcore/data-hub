@@ -9,6 +9,7 @@ description: Breaking changes and migration steps per release.
 
 ### GraphQL
 - [Classification Store] Added: the `getClassificationstoreConfiguration` and `getClassificationstoreConfigurationListing` root queries, which publish the store configuration (collections, groups, sub groups, keys, their labels and custom metadata) and are switched on per endpoint by the new `Classification Store Configuration` and `Classification Store Custom Metadata` read settings. Both settings are off by default, so existing endpoints and queries are not affected. See [Classification Store Configuration](../10_GraphQL/04_Query/12_Classification_Store_Configuration.md).
+- [Classification Store] Removed: `csGroup.id` and the `id` of the `csFeature*` types and `csFeatureInterface`, read `identifier` instead.
 
 ## Upgrade to 2026.4.0
 - [GraphQL] The `domain` argument of `getTranslation` only accepts translation domains registered in

@@ -186,7 +186,7 @@ class QualifiedViewTest extends Unit
         $type = new Group($service, new Feature($service));
 
         $this->assertSame(
-            ['id', 'identifier', 'name', 'description', 'features', 'qualifiedFeatures'],
+            ['identifier', 'name', 'description', 'features', 'qualifiedFeatures'],
             array_keys($type->getFields())
         );
     }
