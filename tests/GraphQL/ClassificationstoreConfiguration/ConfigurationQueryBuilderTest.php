@@ -607,7 +607,7 @@ class ConfigurationQueryBuilderTest extends Unit
         $data = $this->executeThroughTheProductionWiring(
             $configuration,
             '{ ' . self::LISTING_FIELD . ' { totalCount edges { node { id } } } '
-                . self::QUERY_BY_ID . $store->getId() . ') { id } }'
+                . self::QUERY_FIELD . '(id: ' . $store->getId() . ') { id } }'
         );
 
         $this->assertSame(1, $data[self::LISTING_FIELD]['totalCount']);
@@ -673,8 +673,9 @@ class ConfigurationQueryBuilderTest extends Unit
         $classes = $this->published;
         $reader = $this->createMock(ClassDefinitionReader::class);
         $reader->method('byName')->willReturnCallback(function (string $name) {
-            $definition = $this->createMock(ClassDefinition::class);
-            $definition->method('getName')->willReturn($name);
+            // ClassDefinition is final and cannot be doubled
+            $definition = new ClassDefinition();
+            $definition->setName($name);
 
             return $definition;
         });
