@@ -51,7 +51,11 @@ final class ConfigurationQueryBuilder
      */
     private function metadataValueType(): AnyValueType
     {
-        return $this->metadataValueType ??= new AnyValueType(['name' => 'ClassificationstoreCustomMetadataValue']);
+        if ($this->metadataValueType === null) {
+            $this->metadataValueType = new AnyValueType(['name' => 'ClassificationstoreCustomMetadataValue']);
+        }
+
+        return $this->metadataValueType;
     }
 
     /**
