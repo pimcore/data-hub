@@ -49,6 +49,19 @@ class Dao extends Model\Dao\PimcoreLocationAwareConfigDao
 
     private ?array $storageConfig = null;
 
+    private ?string $placeholderSourceName = null;
+
+    /**
+     * @internal
+     *
+     * Name of the stored configuration whose `%env()%` API key placeholders are kept on the next save
+     * (used when a configuration is saved under a new name, e.g. on clone).
+     */
+    public function setPlaceholderSourceName(?string $name): void
+    {
+        $this->placeholderSourceName = $name;
+    }
+
     /**
      * @deprecated Will be removed as soon as Pimcore 10.6 isn´t supported anymore.
      */
@@ -100,7 +113,7 @@ class Dao extends Model\Dao\PimcoreLocationAwareConfigDao
         $this->model->setModificationDate($ts);
 
         $data = $this->model->getObjectVars();
-        $data = $this->restoreApiKeyEnvPlaceholders($this->model->getName(), $data);
+        $data = $this->restoreApiKeyEnvPlaceholders($this->placeholderSourceName ?? $this->model->getName(), $data);
         $this->saveData($this->model->getName(), $data);
     }
 
@@ -185,36 +198,38 @@ class Dao extends Model\Dao\PimcoreLocationAwareConfigDao
             );
         }
 
-        $apiKeys = $raw['pimcore_data_hub']['configurations'][$name]['security']['apikey'] ?? [];
+        $configurations = is_array($raw) ? ($raw['pimcore_data_hub']['configurations'] ?? null) : null;
+        if (!is_array($configurations) || !isset($configurations[$name]) || !is_array($configurations[$name])) {
+            // fail closed: never fall back to writing the resolved secrets
+            throw new \RuntimeException(
+                sprintf('Unexpected structure of the existing configuration file "%s".', $file)
+            );
+        }
+        $apiKeys = $configurations[$name]['security']['apikey'] ?? [];
         if (!is_array($apiKeys)) {
             $apiKeys = [$apiKeys];
         }
 
+        // the container parameter holds the values with all env placeholders (and processors) already resolved
+        $containerConfig = \Pimcore::getContainer()->getParameter('pimcore_data_hub');
+        $resolvedKeys = $containerConfig['configurations'][$name]['security']['apikey'] ?? [];
+        if (!is_array($resolvedKeys)) {
+            $resolvedKeys = [$resolvedKeys];
+        }
+        $resolvedKeys = array_values($resolvedKeys);
+
         $placeholders = [];
         foreach (array_values($apiKeys) as $position => $apiKey) {
-            if (!is_string($apiKey) || preg_match('/^%env\(([A-Za-z_][A-Za-z0-9_]*)\)%$/', $apiKey, $match) !== 1) {
+            if (!is_string($apiKey) || preg_match('/^%env\([^%()]+\)%$/', $apiKey) !== 1) {
                 continue;
             }
-            $resolved = $this->getEnvValue($match[1]);
-            if ($resolved !== null && $resolved !== '') {
+            $resolved = $resolvedKeys[$position] ?? null;
+            if (is_string($resolved) && $resolved !== '') {
                 $placeholders[$position] = ['placeholder' => $apiKey, 'resolved' => $resolved];
             }
         }
 
         return $placeholders;
-    }
-
-    private function getEnvValue(string $name): ?string
-    {
-        if (isset($_ENV[$name]) && is_scalar($_ENV[$name])) {
-            return (string) $_ENV[$name];
-        }
-        if (isset($_SERVER[$name]) && is_scalar($_SERVER[$name]) && !str_starts_with($name, 'HTTP_')) {
-            return (string) $_SERVER[$name];
-        }
-        $value = getenv($name);
-
-        return $value === false ? null : $value;
     }
 
     /**
