@@ -19,9 +19,13 @@ use GraphQL\GraphQL;
 use GraphQL\Type\Definition\ObjectType;
 use GraphQL\Type\Schema;
 use Pimcore\Bundle\DataHubBundle\Configuration;
+use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration\ClassDefinitionReader;
 use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration\ConfigurationQueryBuilder;
 use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration\ConfigurationResolver;
+use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration\StoreLoader;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Query\QueryType;
+use Pimcore\Model\DataObject\ClassDefinition;
+use Pimcore\Model\DataObject\ClassDefinition\Data\Classificationstore as ClassificationstoreField;
 use Pimcore\Model\DataObject\Classificationstore\CollectionConfig;
 use Pimcore\Model\DataObject\Classificationstore\CollectionGroupRelation;
 use Pimcore\Model\DataObject\Classificationstore\GroupConfig;
@@ -31,7 +35,6 @@ use Pimcore\Model\DataObject\Classificationstore\Label;
 use Pimcore\Model\DataObject\Classificationstore\LabelEntityType;
 use Pimcore\Model\DataObject\Classificationstore\StoreConfig;
 use Pimcore\Model\DataObject\Classificationstore\SubGroupConfig;
-use Pimcore\Tool;
 
 /**
  * The configuration query: the shape it publishes per flag pair, and what it returns for a store
@@ -54,6 +57,22 @@ class ConfigurationQueryBuilderTest extends Unit
     private const CONFIGURATION = 'classificationstore_configuration';
 
     private const METADATA_FLAG = 'classificationstore_custom_metadata';
+
+    private const SCOPE_CLASS = 'DatahubCsScopeClass';
+
+    private const CS_FIELD = 'cs';
+
+    private const QUERY_FIELD = 'getClassificationstoreConfiguration';
+
+    private const LISTING_FIELD = 'getClassificationstoreConfigurationListing';
+
+    private const GROUP_KEYS_QUERY = ') { groups { edges { node { id keys'
+        . ' { edges { subGroup node { id name } } } } } } } }';
+
+    /**
+     * @var array<string, array{defined: array<string, int>, exposed: list<string>}> published classes by name
+     */
+    private array $published = [];
 
     /**
      * @var object[]
@@ -92,10 +111,38 @@ class ConfigurationQueryBuilderTest extends Unit
             $this->assertSame(['first', 'after'], array_map(static fn ($arg) => $arg->name, $definition->args), $field);
             $this->assertSame(['edges', 'totalCount'], $definition->getType()->getFieldNames(), $field);
             $edge = $definition->getType()->getField('edges')->getType()->getWrappedType();
-            $this->assertSame(['cursor', 'node'], $edge->getFieldNames(), $field);
+            $edgeFields = $owner === self::GROUP && $field === 'keys'
+                ? ['cursor', 'node', 'subGroup']
+                : ['cursor', 'node'];
+            $this->assertSame($edgeFields, $edge->getFieldNames(), $field);
             $this->assertSame('ClassificationstoreConfig' . $node, $edge->getField('node')->getType()->name, $field);
         }
         $this->assertSame(['edges', 'totalCount'], $listing->getType()->getFieldNames());
+    }
+
+    public function testCustomMetadataValueIsOneSharedAnyScalarAndPassesStructureThrough(): void
+    {
+        $schema = $this->schema(true);
+        $types = [];
+        foreach (['Collection', 'Group', 'SubGroup', 'Key'] as $name) {
+            $pair = $this->type($schema, 'ClassificationstoreConfig' . $name . 'Metadata');
+            $types[] = $pair->getField('value')->getType();
+        }
+        $this->assertSame($types[0], $types[1]);
+        $this->assertSame($types[0], $types[2]);
+        $this->assertSame($types[0], $types[3]);
+
+        $key = new KeyConfig();
+        $key->setCustomMetadata(['list' => [1, 2], 'obj' => ['a' => ['b' => 1]], 'json' => '{"a":1}', 'none' => null]);
+        $this->assertSame(
+            [
+                ['key' => 'list', 'value' => [1, 2]],
+                ['key' => 'obj', 'value' => ['a' => ['b' => 1]]],
+                ['key' => 'json', 'value' => '{"a":1}'],
+                ['key' => 'none', 'value' => null],
+            ],
+            $this->resolver()->customMetadata($key)
+        );
     }
 
     public function testCustomMetadataAndIdentifierAreOnlyOnTheEntitiesThatCarryThem(): void
@@ -107,13 +154,33 @@ class ConfigurationQueryBuilderTest extends Unit
             $type = $this->type($schema, 'ClassificationstoreConfig' . $name);
             $this->assertTrue($type->hasField(self::CUSTOM_METADATA), $name);
         }
-        foreach (['Store', 'Collection', 'SubGroup'] as $name) {
+        foreach (['Store', 'Collection', 'SubGroup', 'Group', 'Key'] as $name) {
             $type = $this->type($schema, 'ClassificationstoreConfig' . $name);
-            $this->assertFalse($type->hasField(self::IDENTIFIER), $name);
+            $this->assertSame('String', $type->getField(self::IDENTIFIER)->getType()->name, $name);
         }
-        foreach ([self::GROUP, self::KEY] as $name) {
-            $this->assertSame('String', $this->type($schema, $name)->getField(self::IDENTIFIER)->getType()->name);
-        }
+        $this->assertFalse($this->type($schema, self::KEY)->hasField('title'));
+    }
+
+    public function testIdentifierIsPublishedOnStoreCollectionAndSubGroupAndNullWhereThereIsNone(): void
+    {
+        $store = $this->fixtureStore();
+        $collection = $this->save(new CollectionConfig(), $store, 'cs-collection-ident', 'datahub_cfg_collection');
+        $subGroup = new SubGroupConfig();
+        $subGroup->setStoreId($store->getId());
+        $subGroup->setName('cs-subgroup-ident');
+        // save() generates an identifier, so a sub group that has none is only reachable through the DAO
+        $subGroup->getDao()->save();
+        array_unshift($this->created, $subGroup);
+
+        $data = $this->execute(
+            self::QUERY_BY_ID . $store->getId() . ') { identifier
+                 collections { edges { node { identifier } } } subGroups { edges { node { identifier } } } } }'
+        )[self::QUERY_FIELD];
+
+        $this->assertSame($store->getIdentifier(), $data[self::IDENTIFIER]);
+        $this->assertSame('datahub_cfg_collection', $data['collections']['edges'][0]['node'][self::IDENTIFIER]);
+        $this->assertNull($data['subGroups']['edges'][0]['node'][self::IDENTIFIER]);
+        $this->assertNotNull($collection->getId());
     }
 
     public function testTwoEndpointsInOneProcessGetTheirOwnFieldSets(): void
@@ -166,7 +233,7 @@ class ConfigurationQueryBuilderTest extends Unit
 
     public function testTheSurfaceListsWhatNoObjectUses(): void
     {
-        $languages = Tool::getValidLanguages();
+        $languages = ['de', 'en'];
         $store = $this->fixtureStore();
         $collection = $this->save(new CollectionConfig(), $store, 'cs-collection');
         $active = $this->save(
@@ -206,13 +273,10 @@ class ConfigurationQueryBuilderTest extends Unit
         $this->assertSame('datahub_cfg_group', $groups[$active->getId()][self::IDENTIFIER]);
         $this->assertSame([['key' => 'gk', 'value' => 'group-pair']], $groups[$active->getId()][self::CUSTOM_METADATA]);
 
-        $labels = $groups[$active->getId()]['labels'];
-        $this->assertSame($languages, array_column($labels, 'language'));
-        $this->assertSame('Stored title', $labels[0]['title']);
-        foreach (array_slice($labels, 1) as $row) {
-            $this->assertNull($row['title']);
-            $this->assertNull($row['description']);
-        }
+        $this->assertSame(
+            [['language' => $languages[0], 'title' => 'Stored title', 'description' => null]],
+            $groups[$active->getId()]['labels']
+        );
 
         $this->assertSame(3, $data['keys']['totalCount']);
         $keys = array_column(array_column($data['keys']['edges'], 'node'), null, 'name');
@@ -230,7 +294,6 @@ class ConfigurationQueryBuilderTest extends Unit
 
     public function testSubGroupsCollectionGroupsAndAnAbsentTitleResolve(): void
     {
-        $languages = Tool::getValidLanguages();
         $store = $this->fixtureStore();
         $group = $this->save(new GroupConfig(), $store, 'cs-group-in-collection');
         $collection = $this->save(new CollectionConfig(), $store, 'cs-collection-with-group');
@@ -249,7 +312,7 @@ class ConfigurationQueryBuilderTest extends Unit
         $label = new Label();
         $label->setEntityType(LabelEntityType::Group);
         $label->setEntityId($group->getId());
-        $label->setLanguage($languages[0]);
+        $label->setLanguage('de');
         $label->setDescription('Only a description');
         $label->save();
         $this->created[] = $label;
@@ -271,6 +334,64 @@ class ConfigurationQueryBuilderTest extends Unit
         $labels = $groups['edges'][0]['node']['labels'];
         $this->assertNull($labels[0]['title']);
         $this->assertSame('Only a description', $labels[0]['description']);
+    }
+
+    public function testAStoreIsFetchedByIdentifierAndAnOutOfScopeOrUnknownOneIsNull(): void
+    {
+        $store = $this->fixtureStore();
+        $outside = $this->fixtureStore(false);
+        $query = static fn (string $identifier) => '{ getClassificationstoreConfiguration(identifier: "'
+            . $identifier . '") { id name identifier } }';
+
+        $data = $this->execute($query($store->getIdentifier()))[self::QUERY_FIELD];
+        $this->assertSame($store->getId(), $data['id']);
+        $this->assertNull($this->execute($query($outside->getIdentifier()))[self::QUERY_FIELD]);
+        $this->assertNull($this->execute($query('no-such-store-identifier'))[self::QUERY_FIELD]);
+    }
+
+    public function testExactlyOneOfIdAndIdentifierIsRequired(): void
+    {
+        $store = $this->fixtureStore();
+        foreach (['', '(id: ' . $store->getId() . ', identifier: "' . $store->getIdentifier() . '")'] as $arguments) {
+            $result = GraphQL::executeQuery(
+                $this->schema(true),
+                '{ getClassificationstoreConfiguration' . $arguments . ' { name } }'
+            )->toArray();
+            $this->assertStringContainsString('`id` and `identifier`', $result['errors'][0]['message']);
+        }
+    }
+
+    public function testAKeyPublishesItsStoredDefinitionDecoded(): void
+    {
+        $store = $this->fixtureStore();
+        $key = $this->key($store, 'cs-definition-key', 'select', true);
+        $key->setDefinition('{"fieldtype":"select","options":[{"key":"A","value":"a"},{"key":"B","value":"b"}]}');
+        $key->save();
+
+        $node = $this->execute(
+            self::QUERY_BY_ID . $store->getId() . ') { keys { edges { node { definition } } } } }'
+        )[self::QUERY_FIELD]['keys']['edges'][0]['node'];
+
+        // the JSON column stores an object with its keys reordered, so compare without regard to key order
+        $this->assertEquals(
+            ['fieldtype' => 'select', 'options' => [['key' => 'A', 'value' => 'a'], ['key' => 'B', 'value' => 'b']]],
+            $node['definition']
+        );
+    }
+
+    public function testAKeyWithoutADefinitionPublishesAnEmptyOne(): void
+    {
+        $store = $this->fixtureStore();
+        $null = $this->key($store, 'cs-definition-null', 'input', true);
+        // no setDefinition(): KeyConfig::setDefinition() takes a string, so a key never given one is the null case
+        $null->save();
+
+        $edges = $this->execute(
+            self::QUERY_BY_ID . $store->getId() . ') { keys { edges { node { definition } } } } }'
+        )[self::QUERY_FIELD]['keys']['edges'];
+
+        $this->assertCount(1, $edges);
+        $this->assertSame([], $edges[0]['node']['definition']);
     }
 
     public function testAMissingStoreIdIsNull(): void
@@ -298,9 +419,301 @@ class ConfigurationQueryBuilderTest extends Unit
         $this->assertSame(['cs-page-c'], array_column(array_column($second['edges'], 'node'), 'name'));
     }
 
+    public function testWithoutFirstAPageHoldsOneHundredEdgesAndFirstAboveThatIsHonoured(): void
+    {
+        $store = $this->fixtureStore();
+        for ($i = 0; $i < 103; $i++) {
+            $this->key($store, 'cs-bulk-' . $i, 'input', true);
+        }
+
+        $query = static fn (string $args) => self::QUERY_BY_ID . $store->getId()
+            . ') { keys' . $args . ' { totalCount edges { cursor } } } }';
+
+        $default = $this->execute($query(''))[self::QUERY_FIELD]['keys'];
+        $large = $this->execute($query('(first: 150)'))[self::QUERY_FIELD]['keys'];
+
+        $this->assertCount(100, $default['edges']);
+        $this->assertSame(103, $default['totalCount']);
+        $this->assertCount(103, $large['edges']);
+        $this->assertSame(103, $large['totalCount']);
+    }
+
+    public function testAFirstBelowOneIsRefusedNamingTheArgument(): void
+    {
+        $store = $this->fixtureStore();
+        $this->key($store, 'cs-refused', 'input', true);
+
+        foreach ([0, -3] as $first) {
+            $result = GraphQL::executeQuery(
+                $this->schema(true),
+                self::QUERY_BY_ID . $store->getId() . ') { keys(first: ' . $first . ') { edges { cursor } } } }'
+            )->toArray();
+
+            $this->assertStringContainsString('first', $result['errors'][0]['message']);
+            $this->assertNull($result['data'][self::QUERY_FIELD]['keys']);
+        }
+    }
+
+    public function testTwoKeysSharingANameAreBothPublished(): void
+    {
+        $store = $this->fixtureStore();
+        $first = $this->key($store, 'cs-same-name', 'input', true);
+        $second = $this->key($store, 'cs-same-name', 'input', true);
+
+        $data = $this->execute(
+            self::QUERY_BY_ID . $store->getId() . ') { keys { totalCount edges { node { id name } } } } }'
+        )[self::QUERY_FIELD]['keys'];
+
+        $this->assertSame(2, $data['totalCount']);
+        $this->assertEqualsCanonicalizing(
+            [$first->getId(), $second->getId()],
+            array_column(array_column($data['edges'], 'node'), 'id')
+        );
+    }
+
+    public function testRelationConnectionsAreOrderedBySorter(): void
+    {
+        $store = $this->fixtureStore();
+        $collection = $this->save(new CollectionConfig(), $store, 'cs-sorted-collection');
+        $groups = [];
+        foreach (['a', 'b', 'c'] as $name) {
+            $groups[$name] = $this->save(new GroupConfig(), $store, 'cs-sorted-group-' . $name);
+        }
+        // by id: a, b, c; by sorter: b (1), then the tie a and c (5) by id
+        $this->relateCollection($collection, $groups['a'], 5);
+        $this->relateCollection($collection, $groups['b'], 1);
+        $this->relateCollection($collection, $groups['c'], 5);
+
+        $keys = [];
+        foreach (['a', 'b', 'c'] as $name) {
+            $keys[$name] = $this->key($store, 'cs-sorted-key-' . $name, 'input', true);
+        }
+        $this->relate($groups['a'], $keys['a'], 7);
+        $this->relate($groups['a'], $keys['b'], 2);
+        $this->relate($groups['a'], $keys['c'], 7);
+
+        $data = $this->execute(
+            self::QUERY_BY_ID . $store->getId() . ') {
+                 collections { edges { node { groups { edges { node { id } } } } } }
+                 groups { edges { node { id keys { edges { node { id } } } } } }
+                 keys { edges { node { id } } } } }'
+        )[self::QUERY_FIELD];
+
+        $ids = static fn (array $connection) => array_column(array_column($connection['edges'], 'node'), 'id');
+        $this->assertSame(
+            [$groups['b']->getId(), $groups['a']->getId(), $groups['c']->getId()],
+            $ids($data['collections']['edges'][0]['node']['groups'])
+        );
+        $this->assertSame(
+            [$groups['a']->getId(), $groups['b']->getId(), $groups['c']->getId()],
+            $ids($data['groups'])
+        );
+        $this->assertSame(
+            [$keys['a']->getId(), $keys['b']->getId(), $keys['c']->getId()],
+            $ids($data['keys'])
+        );
+        $this->assertSame(
+            [$keys['b']->getId(), $keys['a']->getId(), $keys['c']->getId()],
+            $ids($data['groups']['edges'][0]['node']['keys'])
+        );
+    }
+
+    public function testAKeyPublishesItsLocalizedFlagAndNullWhereItHasNone(): void
+    {
+        $store = $this->fixtureStore();
+        $localized = $this->key($store, 'cs-localized', 'input', true);
+        $localized->setLocalized(true);
+        $localized->save();
+        $this->key($store, 'cs-inherits', 'input', true);
+
+        $keys = $this->execute(
+            self::QUERY_BY_ID . $store->getId() . ') { keys { edges { node { name localized } } } } }'
+        )[self::QUERY_FIELD]['keys'];
+
+        $byName = array_column(array_column($keys['edges'], 'node'), 'localized', 'name');
+        $this->assertTrue($byName['cs-localized']);
+        $this->assertNull($byName['cs-inherits']);
+    }
+
+    public function testAGroupKeyEdgeCarriesTheSubGroupOfThatAssignment(): void
+    {
+        $store = $this->fixtureStore();
+        $one = $this->save(new GroupConfig(), $store, 'cs-assign-one');
+        $two = $this->save(new GroupConfig(), $store, 'cs-assign-two');
+        $shared = $this->key($store, 'cs-assigned', 'input', true);
+        foreach (['sub_one', 'sub_two'] as $identifier) {
+            $subGroup = new SubGroupConfig();
+            $subGroup->setStoreId($store->getId());
+            $subGroup->setName('cs-' . $identifier);
+            $subGroup->setIdentifier($identifier);
+            $subGroup->save();
+            array_unshift($this->created, $subGroup);
+        }
+        $this->relate($one, $shared, 0, 'sub_one');
+        $this->relate($two, $shared, 0, 'sub_two');
+        $bare = $this->key($store, 'cs-assigned-bare', 'input', true);
+        $this->relate($one, $bare);
+
+        $groups = $this->execute(
+            self::QUERY_BY_ID . $store->getId() . self::GROUP_KEYS_QUERY
+        )[self::QUERY_FIELD]['groups']['edges'];
+
+        $subGroups = [];
+        foreach ($groups as $group) {
+            foreach ($group['node']['keys']['edges'] as $edge) {
+                $subGroups[$group['node']['id']][$edge['node']['name']] = $edge['subGroup'];
+            }
+        }
+        $this->assertSame(['cs-assigned' => 'sub_one', 'cs-assigned-bare' => null], $subGroups[$one->getId()]);
+        $this->assertSame(['cs-assigned' => 'sub_two'], $subGroups[$two->getId()]);
+    }
+
+    public function testLabelsArePublishedFromTheStoredRows(): void
+    {
+        $store = $this->fixtureStore();
+        $stored = $this->save(new GroupConfig(), $store, 'cs-labelled');
+        $bare = $this->save(new GroupConfig(), $store, 'cs-unlabelled');
+        // stored out of order and in a language outside the valid set
+        foreach ([['sq_MK', 'Titulli', 'Pershkrimi'], ['de', 'Titel', null]] as [$language, $title, $description]) {
+            $label = new Label();
+            $label->setEntityType(LabelEntityType::Group);
+            $label->setEntityId($stored->getId());
+            $label->setLanguage($language);
+            $label->setTitle($title);
+            if ($description !== null) {
+                $label->setDescription($description);
+            }
+            $label->save();
+            $this->created[] = $label;
+        }
+
+        $groups = $this->execute(
+            self::QUERY_BY_ID . $store->getId()
+                . ') { groups { edges { node { id labels { language title description } } } } } }'
+        )[self::QUERY_FIELD]['groups']['edges'];
+
+        $labels = array_column(array_column($groups, 'node'), 'labels', 'id');
+        $this->assertSame([
+            ['language' => 'de', 'title' => 'Titel', 'description' => null],
+            ['language' => 'sq_MK', 'title' => 'Titulli', 'description' => 'Pershkrimi'],
+        ], $labels[$stored->getId()]);
+        $this->assertSame([], $labels[$bare->getId()]);
+    }
+
+    public function testTheListingReturnsOnlyTheStoresThePublishedClassesReach(): void
+    {
+        $reached = $this->fixtureStore();
+        $alsoReached = $this->fixtureStore();
+        $unreached = $this->fixtureStore(false);
+        $unexposed = $this->fixtureStore(false);
+        $this->publish('DatahubCsOtherClass', $unexposed, false);
+        $this->save(new GroupConfig(), $reached, 'cs-group-no-class-uses');
+
+        $listing = $this->execute(
+            '{ ' . self::LISTING_FIELD . ' { totalCount edges { node { id groups { totalCount } } } } }'
+        )[self::LISTING_FIELD];
+
+        $this->assertSame(2, $listing['totalCount']);
+        $nodes = array_column($listing['edges'], 'node');
+        $this->assertSame([$reached->getId(), $alsoReached->getId()], array_column($nodes, 'id'));
+        $this->assertNotContains($unreached->getId(), array_column($nodes, 'id'));
+        $this->assertNotContains($unexposed->getId(), array_column($nodes, 'id'));
+        $this->assertSame(1, $nodes[0]['groups']['totalCount']);
+    }
+
+    public function testAStoreReachedOnlyThroughAnOperatorChildIsInScope(): void
+    {
+        $store = $this->fixtureStore(false);
+        $this->publish('DatahubCsOperatorClass', $store, false);
+        $field = self::CS_FIELD . $store->getId();
+        $configuration = $this->createMock(Configuration::class);
+        $configuration->method('getQueryEntities')->willReturn(['DatahubCsOperatorClass']);
+        $configuration->method('getQueryColumnConfig')->willReturn(['columns' => [[
+            'isOperator' => true,
+            'attributes' => ['children' => [[
+                'isOperator' => false,
+                'attributes' => ['attribute' => $field, 'dataType' => 'classificationstore'],
+            ]]],
+        ]]]);
+        $resolver = new ConfigurationResolver($configuration, new StoreLoader(), $this->resolverReader());
+
+        $this->assertSame($store->getId(), $resolver->getStore(['id' => $store->getId()])?->getId());
+    }
+
+    public function testAnOutOfScopeStoreResolvesToNullWithoutAnError(): void
+    {
+        $this->fixtureStore();
+        $outside = $this->fixtureStore(false);
+
+        $data = $this->execute(self::QUERY_BY_ID . $outside->getId() . ') { name } }');
+
+        $this->assertNull($data[self::QUERY_FIELD]);
+    }
+
+    public function testTheSettingOnWithNoPublishedClassesYieldsAnEmptyListing(): void
+    {
+        $this->fixtureStore(false);
+
+        $data = $this->executeThroughTheProductionWiring(
+            $this->configuration([self::CONFIGURATION => ['read' => true]]),
+            '{ ' . self::LISTING_FIELD . ' { totalCount edges { cursor } } }'
+        );
+
+        $this->assertSame(['totalCount' => 0, 'edges' => []], $data[self::LISTING_FIELD]);
+    }
+
+    public function testTheProductionWiringPassesBothReaders(): void
+    {
+        $store = $this->fixtureStore(false);
+        $name = self::SCOPE_CLASS . str_replace('.', '', uniqid('', true));
+        $field = new ClassificationstoreField();
+        $field->setName(self::CS_FIELD);
+        $field->setTitle(self::CS_FIELD);
+        $field->setStoreId($store->getId());
+        $panel = new ClassDefinition\Layout\Panel();
+        $panel->setName('layout');
+        $panel->setChildren([$field]);
+        $class = new ClassDefinition();
+        $class->setName($name);
+        $class->setLayoutDefinitions($panel);
+        $class->save();
+        $this->created[] = $class;
+
+        $configuration = $this->createMock(Configuration::class);
+        $configuration->method('getSpecialEntities')->willReturn([self::CONFIGURATION => ['read' => true]]);
+        $configuration->method('getQueryEntities')->willReturn([$name]);
+        $configuration->method('getQueryColumnConfig')->willReturn(['columns' => [[
+            'isOperator' => false,
+            'attributes' => ['attribute' => self::CS_FIELD, 'dataType' => 'classificationstore'],
+        ]]]);
+
+        $data = $this->executeThroughTheProductionWiring(
+            $configuration,
+            '{ ' . self::LISTING_FIELD . ' { totalCount edges { node { id } } } '
+                . self::QUERY_FIELD . '(id: ' . $store->getId() . ') { id } }'
+        );
+
+        $this->assertSame(1, $data[self::LISTING_FIELD]['totalCount']);
+        $this->assertSame($store->getId(), $data[self::LISTING_FIELD]['edges'][0]['node']['id']);
+        $this->assertSame($store->getId(), $data[self::QUERY_FIELD]['id']);
+    }
+
+    private function executeThroughTheProductionWiring(Configuration $configuration, string $query): array
+    {
+        $queryType = (new \ReflectionClass(QueryType::class))->newInstanceWithoutConstructor();
+        $config = ['name' => 'Query', 'fields' => []];
+        $queryType->buildClassificationstoreConfigurationQueries($config, ['configuration' => $configuration]);
+
+        $schema = new Schema(['query' => new ObjectType(['name' => 'Query', 'fields' => $config['fields']])]);
+        $result = GraphQL::executeQuery($schema, $query)->toArray();
+        $this->assertArrayNotHasKey('errors', $result, json_encode($result['errors'] ?? []));
+
+        return $result['data'];
+    }
+
     private function schema(bool $customMetadata): Schema
     {
-        $fields = (new ConfigurationQueryBuilder(new ConfigurationResolver(), $customMetadata))->buildFields();
+        $fields = (new ConfigurationQueryBuilder($this->resolver(), $customMetadata))->buildFields();
 
         return new Schema(['query' => new ObjectType(['name' => 'Query', 'fields' => $fields])]);
     }
@@ -318,15 +731,72 @@ class ConfigurationQueryBuilderTest extends Unit
         return $result['data'];
     }
 
-    private function configuration(array $entities): Configuration
+    private function resolver(): ConfigurationResolver
+    {
+        $classes = $this->published;
+        $configuration = $this->createMock(Configuration::class);
+        $configuration->method('getQueryEntities')->willReturn(array_keys($classes));
+        $configuration->method('getQueryColumnConfig')->willReturnCallback(
+            static fn (string $class) => ['columns' => array_map(
+                static fn (string $field) => [
+                    'isOperator' => false,
+                    'attributes' => ['attribute' => $field, 'dataType' => 'classificationstore'],
+                ],
+                $classes[$class]['exposed']
+            )]
+        );
+
+        $reader = $this->resolverReader();
+
+        return new ConfigurationResolver($configuration, new StoreLoader(), $reader);
+    }
+
+    private function resolverReader(): ClassDefinitionReader
+    {
+        $classes = $this->published;
+        $reader = $this->createMock(ClassDefinitionReader::class);
+        $reader->method('byName')->willReturnCallback(function (string $name) {
+            // ClassDefinition is final and cannot be doubled
+            $definition = new ClassDefinition();
+            $definition->setName($name);
+
+            return $definition;
+        });
+        $reader->method('field')->willReturnCallback(
+            function (ClassDefinition $class, string $field) use ($classes) {
+                $storeId = $classes[$class->getName()]['defined'][$field] ?? null;
+                if ($storeId === null) {
+                    return null;
+                }
+                $definition = $this->createMock(ClassificationstoreField::class);
+                $definition->method('getStoreId')->willReturn($storeId);
+
+                return $definition;
+            }
+        );
+
+        return $reader;
+    }
+
+    private function publish(string $class, StoreConfig $store, bool $exposed = true): void
+    {
+        $this->published[$class]['defined'][self::CS_FIELD . $store->getId()] = $store->getId();
+        $this->published[$class]['exposed'] ??= [];
+        if ($exposed) {
+            $this->published[$class]['exposed'][] = self::CS_FIELD . $store->getId();
+        }
+    }
+
+    private function configuration(array $entities, array $queryEntities = []): Configuration
     {
         $configuration = $this->createMock(Configuration::class);
         $configuration->method('getSpecialEntities')->willReturn($entities);
+        $configuration->method('getQueryEntities')->willReturn($queryEntities);
 
         return $configuration;
     }
 
-    private function fixtureStore(): StoreConfig
+    private function fixtureStore(bool $reachable = true): StoreConfig
     {
         $store = new StoreConfig();
         $store->setName('datahub-cs-config-' . uniqid());
@@ -334,6 +804,9 @@ class ConfigurationQueryBuilderTest extends Unit
         $store->setEngine('document');
         $store->save();
         $this->created[] = $store;
+        if ($reachable) {
+            $this->publish(self::SCOPE_CLASS, $store);
+        }
 
         return $store;
     }
@@ -398,11 +871,22 @@ class ConfigurationQueryBuilderTest extends Unit
         return $key;
     }
 
-    private function relate(GroupConfig $group, KeyConfig $key): void
+    private function relate(GroupConfig $group, KeyConfig $key, int $sorter = 0, ?string $subGroup = null): void
     {
         $relation = new KeyGroupRelation();
         $relation->setGroupId($group->getId());
         $relation->setKeyId($key->getId());
+        $relation->setSorter($sorter);
+        $relation->setSubGroup($subGroup);
+        $relation->save();
+    }
+
+    private function relateCollection(CollectionConfig $collection, GroupConfig $group, int $sorter): void
+    {
+        $relation = new CollectionGroupRelation();
+        $relation->setColId($collection->getId());
+        $relation->setGroupId($group->getId());
+        $relation->setSorter($sorter);
         $relation->save();
     }
 }

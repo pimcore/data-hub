@@ -16,6 +16,7 @@ namespace Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration;
 
 use GraphQL\Type\Definition\ObjectType;
 use GraphQL\Type\Definition\Type;
+use Pimcore\Bundle\DataHubBundle\GraphQL\SharedType\AnyValueType;
 use Pimcore\Model\DataObject\Classificationstore\LabelEntityType;
 
 /**
@@ -42,6 +43,21 @@ final class ConfigurationQueryBuilder
     ) {
     }
 
+    private ?AnyValueType $metadataValueType = null;
+
+    /**
+     * One scalar shared by every entity's customMetadata: it is the same type
+     * everywhere, and a second instance under the same name is a duplicate type.
+     */
+    private function metadataValueType(): AnyValueType
+    {
+        if ($this->metadataValueType === null) {
+            $this->metadataValueType = new AnyValueType(['name' => 'ClassificationstoreCustomMetadataValue']);
+        }
+
+        return $this->metadataValueType;
+    }
+
     /**
      * @return array<string, array<string, mixed>>
      */
@@ -61,14 +77,25 @@ final class ConfigurationQueryBuilder
         $key = $this->entity('Key', LabelEntityType::Key, [
             'identifier' => $this->identifierField(),
             'type' => ['type' => Type::string(), self::RESOLVE => static fn ($entity) => $entity->getType()],
+            'localized' => ['type' => Type::boolean(), self::RESOLVE => static fn ($entity) => $entity->getLocalized()],
             'enabled' => ['type' => Type::boolean(), self::RESOLVE => static fn ($entity) => $entity->getEnabled()],
+            'definition' => [
+                'type' => Type::nonNull(new AnyValueType(['name' => 'ClassificationstoreKeyDefinition'])),
+                self::DESCRIPTION => 'The decoded value definition of the key; [] where none is stored',
+                self::RESOLVE => static function ($entity): array {
+                    $definition = json_decode((string) $entity->getDefinition(), true);
+
+                    return is_array($definition) ? $definition : [];
+                },
+            ],
         ]);
         $keys = $this->connection('Key', $key);
+        $groupKeys = $this->connection('GroupKey', $key, ['subGroup' => Type::string()]);
 
         $group = $this->entity('Group', LabelEntityType::Group, [
             'identifier' => $this->identifierField(),
             'keys' => [
-                'type' => $keys,
+                'type' => $groupKeys,
                 'args' => $this->firstAfter(),
                 self::RESOLVE => fn ($group, array $args) => $this->resolver->groupKeys($group, $args),
             ],
@@ -76,6 +103,7 @@ final class ConfigurationQueryBuilder
         $groups = $this->connection('Group', $group);
 
         $collection = $this->entity('Collection', LabelEntityType::Collection, [
+            'identifier' => $this->identifierField(),
             'groups' => [
                 'type' => $groups,
                 'args' => $this->firstAfter(),
@@ -84,10 +112,11 @@ final class ConfigurationQueryBuilder
         ]);
         $collections = $this->connection('Collection', $collection);
 
-        $subGroup = $this->entity('SubGroup', LabelEntityType::SubGroup, []);
+        $subGroup = $this->entity('SubGroup', LabelEntityType::SubGroup, ['identifier' => $this->identifierField()]);
         $subGroups = $this->connection('SubGroup', $subGroup);
 
         $store = $this->entity('Store', LabelEntityType::Store, [
+            'identifier' => $this->identifierField(),
             'collections' => $this->storeList($collections, 'collections'),
             'groups' => $this->storeList($groups, 'groups'),
             'subGroups' => $this->storeList($subGroups, 'subGroups'),
@@ -98,10 +127,11 @@ final class ConfigurationQueryBuilder
             self::FIELD_GET => [
                 'name' => self::FIELD_GET,
                 'args' => [
-                    'id' => ['type' => Type::nonNull(Type::int()), self::DESCRIPTION => 'The numeric id of the store'],
+                    'id' => ['type' => Type::int(), self::DESCRIPTION => 'The numeric id of the store'],
+                    'identifier' => ['type' => Type::string(), self::DESCRIPTION => 'The identifier of the store'],
                 ],
                 'type' => $store,
-                self::RESOLVE => fn ($value, array $args) => $this->resolver->getStore($args['id']),
+                self::RESOLVE => fn ($value, array $args) => $this->resolver->getStore($args),
             ],
             self::FIELD_LISTING => [
                 'name' => self::FIELD_LISTING,
@@ -157,7 +187,7 @@ final class ConfigurationQueryBuilder
             $fields['customMetadata'] = [
                 'type' => Type::listOf(Type::nonNull(new ObjectType([
                     'name' => self::PREFIX . $name . 'Metadata',
-                    'fields' => ['key' => Type::nonNull(Type::string()), 'value' => Type::string()],
+                    'fields' => ['key' => Type::nonNull(Type::string()), 'value' => $this->metadataValueType()],
                 ]))),
                 self::RESOLVE => fn ($entity) => $this->resolver->customMetadata($entity),
             ];
@@ -166,11 +196,14 @@ final class ConfigurationQueryBuilder
         return new ObjectType(['name' => self::PREFIX . $name, 'fields' => $fields]);
     }
 
-    private function connection(string $name, ObjectType $node): ObjectType
+    /**
+     * @param array<string, mixed> $edgeFields
+     */
+    private function connection(string $name, ObjectType $node, array $edgeFields = []): ObjectType
     {
         $edge = new ObjectType([
             'name' => self::PREFIX . $name . 'Edge',
-            'fields' => ['cursor' => Type::string(), 'node' => $node],
+            'fields' => ['cursor' => Type::string(), 'node' => $node] + $edgeFields,
         ]);
 
         return new ObjectType([
