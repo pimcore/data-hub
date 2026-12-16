@@ -25,7 +25,10 @@ use Pimcore\Bundle\DataHubBundle\GraphQL\ElementDescriptor;
 use Pimcore\Bundle\DataHubBundle\GraphQL\RelationHelper;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Service;
 use Pimcore\Bundle\DataHubBundle\PimcoreDataHubBundle;
+use GraphQL\Type\Definition\Type;
+use Pimcore\Bundle\DataHubBundle\GraphQL\DocumentElementType\RelationType;
 use Pimcore\Cache\RuntimeCache;
+use Pimcore\Model\Document\Editable\Relation;
 use Pimcore\Model\Document;
 use ReflectionClass;
 
@@ -130,5 +133,46 @@ class DocumentRelationWorkspaceTest extends Unit
         } finally {
             $hardlink->delete();
         }
+    }
+
+    /**
+     * @dataProvider relationMetadataFields
+     */
+    public function testRelationEditableMetadataOfUnreadableTargetIsHidden(string $field): void
+    {
+        $this->useWorkspace(false);
+        $editable = new Relation();
+        $editable->setDataFromResource(['id' => $this->denied->getId(), 'type' => 'document', 'subtype' => 'page']);
+
+        $this->assertNull($this->resolveRelationField($field, $editable));
+    }
+
+    /**
+     * @dataProvider relationMetadataFields
+     */
+    public function testRelationEditableMetadataOfReadableTargetIsReturned(string $field): void
+    {
+        $this->useWorkspace(false);
+        $editable = new Relation();
+        $editable->setDataFromResource(['id' => $this->allowed->getId(), 'type' => 'document', 'subtype' => 'page']);
+
+        $this->assertNotNull($this->resolveRelationField($field, $editable));
+    }
+
+    public static function relationMetadataFields(): array
+    {
+        return [['id'], ['type'], ['subtype']];
+    }
+
+    private function resolveRelationField(string $field, Relation $editable): mixed
+    {
+        $service = $this->createMock(Service::class);
+        $service->method('buildGeneralType')->willReturn(Type::string());
+        $property = (new ReflectionClass(RelationType::class))->getProperty('instance');
+        $property->setValue(null, null);
+        $type = RelationType::getInstance($service);
+        $resolve = $type->getField($field)->resolveFn;
+
+        return $resolve($editable, [], [], $this->info());
     }
 }
