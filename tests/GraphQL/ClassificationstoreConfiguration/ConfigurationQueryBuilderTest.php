@@ -24,6 +24,7 @@ use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration\Config
 use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration\ConfigurationResolver;
 use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration\StoreLoader;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Query\QueryType;
+use Pimcore\Db;
 use Pimcore\Model\DataObject\ClassDefinition;
 use Pimcore\Model\DataObject\ClassDefinition\Data\Classificationstore as ClassificationstoreField;
 use Pimcore\Model\DataObject\Classificationstore\CollectionConfig;
@@ -33,6 +34,7 @@ use Pimcore\Model\DataObject\Classificationstore\KeyConfig;
 use Pimcore\Model\DataObject\Classificationstore\KeyGroupRelation;
 use Pimcore\Model\DataObject\Classificationstore\Label;
 use Pimcore\Model\DataObject\Classificationstore\LabelEntityType;
+use Pimcore\Model\DataObject\Classificationstore\OptionLabel;
 use Pimcore\Model\DataObject\Classificationstore\StoreConfig;
 use Pimcore\Model\DataObject\Classificationstore\SubGroupConfig;
 
@@ -65,6 +67,10 @@ class ConfigurationQueryBuilderTest extends Unit
     private const QUERY_FIELD = 'getClassificationstoreConfiguration';
 
     private const LISTING_FIELD = 'getClassificationstoreConfigurationListing';
+
+    private const OPTION_LABELS_FIELD = 'optionLabels';
+
+    private const OPTION_LABELS = 'optionLabels { option language label }';
 
     private const GROUP_KEYS_QUERY = ') { groups { edges { node { id keys'
         . ' { edges { subGroup node { id name } } } } } } } }';
@@ -600,6 +606,158 @@ class ConfigurationQueryBuilderTest extends Unit
         $this->assertSame([], $labels[$bare->getId()]);
     }
 
+    public function testAKeyPublishesItsOptionLabelRowsAsStoredInOptionThenLanguageOrder(): void
+    {
+        $store = $this->fixtureStore();
+        $select = $this->key($store, 'cs-options', 'select', true);
+        $bare = $this->key($store, 'cs-options-bare', 'select', true);
+        // out of order, a language outside the valid set, and an option the definition does not list
+        $this->optionLabel($select, 'b', 'de', 'Bee');
+        $this->optionLabel($select, 'a', 'sq_MK', 'Aje');
+        $this->optionLabel($select, 'a', 'de', null);
+        $this->optionLabel($select, 'gone', 'de', 'Weg');
+
+        $keys = $this->execute(
+            self::QUERY_BY_ID . $store->getId() . ') { keys { edges { node { id ' . self::OPTION_LABELS . ' } } } } }'
+        )[self::QUERY_FIELD]['keys']['edges'];
+
+        $byId = array_column(array_column($keys, 'node'), self::OPTION_LABELS_FIELD, 'id');
+        $this->assertSame([
+            ['option' => 'a', 'language' => 'de', 'label' => null],
+            ['option' => 'a', 'language' => 'sq_MK', 'label' => 'Aje'],
+            ['option' => 'b', 'language' => 'de', 'label' => 'Bee'],
+            ['option' => 'gone', 'language' => 'de', 'label' => 'Weg'],
+        ], $byId[$select->getId()]);
+        $this->assertSame([], $byId[$bare->getId()]);
+    }
+
+    public function testOptionLabelsAreOnTheKeyUnderAGroupToo(): void
+    {
+        $store = $this->fixtureStore();
+        $group = $this->save(new GroupConfig(), $store, 'cs-options-group');
+        $key = $this->key($store, 'cs-options-grouped', 'select', true);
+        $this->relate($group, $key);
+        $this->optionLabel($key, 'a', 'de', 'Ah');
+
+        $groups = $this->execute(
+            self::QUERY_BY_ID . $store->getId() . ') { groups { edges { node { keys { edges { node { '
+                . self::OPTION_LABELS . ' } } } } } } } }'
+        )[self::QUERY_FIELD]['groups']['edges'];
+
+        $this->assertSame(
+            [['option' => 'a', 'language' => 'de', 'label' => 'Ah']],
+            $groups[0]['node']['keys']['edges'][0]['node'][self::OPTION_LABELS_FIELD]
+        );
+    }
+
+    public function testTheOptionLabelFieldIsANonNullListOfNonNullRowsWithExactlyThreeFields(): void
+    {
+        $field = $this->type($this->schema(false), self::KEY)->getField(self::OPTION_LABELS_FIELD);
+
+        $list = $field->getType();
+        $this->assertSame('[ClassificationstoreKeyOptionLabel!]!', (string) $list);
+        $row = $list->getInnermostType();
+        $this->assertSame(['option', 'language', 'label'], array_keys($row->getFields()));
+        $this->assertSame('String!', (string) $row->getField('option')->getType());
+        $this->assertSame('String!', (string) $row->getField('language')->getType());
+        $this->assertSame('String', (string) $row->getField('label')->getType());
+    }
+
+    public function testOptionLabelsCostOneStatementForAPageHoweverManyKeysItHolds(): void
+    {
+        $store = $this->fixtureStore();
+        foreach (range(1, 15) as $number) {
+            $key = $this->key($store, 'cs-count-' . $number, 'select', true);
+            $this->optionLabel($key, 'a', 'de', 'A');
+            $this->optionLabel($key, 'a', 'en', 'A');
+        }
+        $query = static fn (int $first, string $fields) => self::QUERY_BY_ID . $store->getId()
+            . ') { keys(first: ' . $first . ') { edges { node { id ' . $fields . ' } } } } }';
+
+        $five = $this->selects($query(5, self::OPTION_LABELS));
+        $fifteen = $this->selects($query(15, self::OPTION_LABELS));
+        $withLabels = $this->selects($query(15, self::OPTION_LABELS . ' labels { language }'));
+        $without = $this->selects($query(15, ''));
+
+        $this->assertSame($five, $fifteen);
+        $this->assertSame($fifteen, $withLabels - 1);
+        $this->assertSame($without + 1, $fifteen);
+    }
+
+    public function testAKeyReachedThroughStoreAndGroupInOneQueryLoadsItsOptionLabelsOnce(): void
+    {
+        $store = $this->fixtureStore();
+        $group = $this->save(new GroupConfig(), $store, 'cs-twice-group');
+        $key = $this->key($store, 'cs-twice', 'select', true);
+        $this->relate($group, $key);
+        $this->optionLabel($key, 'a', 'de', 'Ah');
+        $query = static fn (string $fields) => self::QUERY_BY_ID . $store->getId()
+            . ') { keys { edges { node { id ' . $fields . ' } } } groups { edges { node { keys { edges { node { id '
+            . $fields . ' } } } } } } } }';
+
+        $without = $this->selects($query(''));
+        $with = $this->selects($query(self::OPTION_LABELS));
+
+        $this->assertSame($without + 1, $with);
+    }
+
+    public function testAPageWhereNoKeyHasAnyRowPublishesEmptyListsForAll(): void
+    {
+        $store = $this->fixtureStore();
+        $this->key($store, 'cs-norows-one', 'select', true);
+        $this->key($store, 'cs-norows-two', 'select', true);
+
+        $keys = $this->execute(
+            self::QUERY_BY_ID . $store->getId() . ') { keys { edges { node { ' . self::OPTION_LABELS . ' } } } } }'
+        )[self::QUERY_FIELD]['keys']['edges'];
+
+        $this->assertSame([[], []], array_column(array_column($keys, 'node'), self::OPTION_LABELS_FIELD));
+    }
+
+    public function testAQueryWithoutOptionLabelsIssuesNoStatementForThemWhateverTheKeysCarry(): void
+    {
+        $withRows = $this->fixtureStore();
+        $withoutRows = $this->fixtureStore();
+        foreach ([$withRows, $withoutRows] as $store) {
+            foreach (['one', 'two'] as $name) {
+                $key = $this->key($store, 'cs-lazy-' . $name, 'select', true);
+                if ($store === $withRows) {
+                    $this->optionLabel($key, 'a', 'de', 'A');
+                }
+            }
+        }
+        $query = static fn (StoreConfig $store, string $fields) => self::QUERY_BY_ID . $store->getId()
+            . ') { keys { edges { node { id ' . $fields . ' } } } } }';
+
+        $this->assertSame($this->selects($query($withoutRows, '')), $this->selects($query($withRows, '')));
+        $this->assertSame(
+            $this->selects($query($withRows, '')) + 1,
+            $this->selects($query($withRows, self::OPTION_LABELS))
+        );
+    }
+
+    public function testPagingIsUnchangedWhenOptionLabelsAreSelectedOnKeysCarryingSeveralRows(): void
+    {
+        $store = $this->fixtureStore();
+        foreach (['a', 'b', 'c'] as $name) {
+            $key = $this->key($store, 'cs-opt-page-' . $name, 'select', true);
+            foreach (['de', 'en', 'fr'] as $language) {
+                $this->optionLabel($key, 'x', $language, $language);
+            }
+        }
+        $page = static fn (int $after) => self::QUERY_BY_ID . $store->getId()
+            . ') { keys(first: 2, after: ' . $after . ') { totalCount edges { node { name ' . self::OPTION_LABELS
+            . ' } } } } }';
+
+        $first = $this->execute($page(0))[self::QUERY_FIELD]['keys'];
+        $second = $this->execute($page(2))[self::QUERY_FIELD]['keys'];
+
+        $this->assertSame([3, 3], [$first['totalCount'], $second['totalCount']]);
+        $this->assertSame(['cs-opt-page-a', 'cs-opt-page-b'], array_column(array_column($first['edges'], 'node'), 'name'));
+        $this->assertSame(['cs-opt-page-c'], array_column(array_column($second['edges'], 'node'), 'name'));
+        $this->assertCount(3, $second['edges'][0]['node'][self::OPTION_LABELS_FIELD]);
+    }
+
     public function testTheListingReturnsOnlyTheStoresThePublishedClassesReach(): void
     {
         $reached = $this->fixtureStore();
@@ -869,6 +1027,27 @@ class ConfigurationQueryBuilderTest extends Unit
         array_unshift($this->created, $key);
 
         return $key;
+    }
+
+    private function optionLabel(KeyConfig $key, string $option, string $language, ?string $label): void
+    {
+        $row = new OptionLabel();
+        $row->setKeyId($key->getId());
+        $row->setOptionValue($option);
+        $row->setLanguage($language);
+        $row->setLabel($label);
+        $row->save();
+        $this->created[] = $row;
+    }
+
+    private function selects(string $query): int
+    {
+        $db = Db::get();
+        $count = static fn () => (int) $db->fetchAssociative("SHOW SESSION STATUS LIKE 'Com_select'")['Value'];
+        $before = $count();
+        $this->execute($query);
+
+        return $count() - $before;
     }
 
     private function relate(GroupConfig $group, KeyConfig $key, int $sorter = 0, ?string $subGroup = null): void

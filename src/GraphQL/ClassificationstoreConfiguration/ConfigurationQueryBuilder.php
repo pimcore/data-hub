@@ -88,6 +88,18 @@ final class ConfigurationQueryBuilder
                     return is_array($definition) ? $definition : [];
                 },
             ],
+            'optionLabels' => [
+                'type' => Type::nonNull(Type::listOf(Type::nonNull(new ObjectType([
+                    'name' => 'ClassificationstoreKeyOptionLabel',
+                    'fields' => [
+                        'option' => Type::nonNull(Type::string()),
+                        'language' => Type::nonNull(Type::string()),
+                        'label' => Type::string(),
+                    ],
+                ])))),
+                self::DESCRIPTION => 'The stored option label rows of the key, as stored',
+                self::RESOLVE => fn ($entity) => $this->resolver->optionLabels($entity->getId()),
+            ],
         ]);
         $keys = $this->connection('Key', $key);
         $groupKeys = $this->connection('GroupKey', $key, ['subGroup' => Type::string()]);
