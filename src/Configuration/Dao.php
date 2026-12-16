@@ -19,6 +19,7 @@ use Pimcore\Bundle\DataHubBundle\Configuration;
 use Pimcore\Config;
 use Pimcore\Model;
 use Symfony\Component\Uid\Uuid as Uid;
+use Symfony\Component\Yaml\Yaml;
 
 /**
  * Class Dao
@@ -46,6 +47,8 @@ class Dao extends Model\Dao\PimcoreLocationAwareConfigDao
      */
     private const LEGACY_FILE = 'datahub-configurations.php';
 
+    private ?array $storageConfig = null;
+
     /**
      * @deprecated Will be removed as soon as Pimcore 10.6 isn´t supported anymore.
      */
@@ -57,6 +60,7 @@ class Dao extends Model\Dao\PimcoreLocationAwareConfigDao
 
         if (\Pimcore\Version::getMajorVersion() >= 11) {
             $storageConfig = $config['config_location']['data_hub'];
+            $this->storageConfig = $storageConfig;
 
             parent::configure([
                 'containerConfig' => $config['configurations'] ?? [],
@@ -96,7 +100,101 @@ class Dao extends Model\Dao\PimcoreLocationAwareConfigDao
         $this->model->setModificationDate($ts);
 
         $data = $this->model->getObjectVars();
+        $data = $this->restoreApiKeyEnvPlaceholders($this->model->getName(), $data);
         $this->saveData($this->model->getName(), $data);
+    }
+
+    /**
+     * Puts back the `%env(...)%` placeholders of the stored API keys for keys whose value was not changed,
+     * so that saving a configuration never writes the resolved secret into the YAML file.
+     */
+    private function restoreApiKeyEnvPlaceholders(string $name, array $data): array
+    {
+        if (!isset($data['security']['apikey'])) {
+            return $data;
+        }
+
+        $placeholders = $this->getStoredApiKeyEnvPlaceholders($name);
+        if ($placeholders === []) {
+            return $data;
+        }
+
+        $apiKeys = $data['security']['apikey'];
+        $isArray = is_array($apiKeys);
+        if (!$isArray) {
+            $apiKeys = [$apiKeys];
+        }
+
+        foreach ($apiKeys as $index => $apiKey) {
+            if (!is_string($apiKey) || $apiKey === '') {
+                continue;
+            }
+            foreach ($placeholders as $placeholder => $resolved) {
+                if (hash_equals($resolved, $apiKey)) {
+                    $apiKeys[$index] = $placeholder;
+
+                    break;
+                }
+            }
+        }
+
+        $data['security']['apikey'] = $isArray ? $apiKeys : reset($apiKeys);
+
+        return $data;
+    }
+
+    /**
+     * @return array<string, string> placeholder => resolved value
+     */
+    private function getStoredApiKeyEnvPlaceholders(string $name): array
+    {
+        $writeTarget = $this->storageConfig['write_target'] ?? null;
+        if (($writeTarget['type'] ?? null) !== Config\LocationAwareConfigRepository::LOCATION_SYMFONY_CONFIG
+            || !isset($writeTarget['options']['directory'])) {
+            return [];
+        }
+
+        $file = rtrim((string) $writeTarget['options']['directory'], '/\\') . '/' . $name . '.yaml';
+        if (!is_file($file)) {
+            return [];
+        }
+
+        try {
+            $raw = Yaml::parseFile($file);
+        } catch (\Exception $e) {
+            return [];
+        }
+
+        $apiKeys = $raw['pimcore_data_hub']['configurations'][$name]['security']['apikey'] ?? [];
+        if (!is_array($apiKeys)) {
+            $apiKeys = [$apiKeys];
+        }
+
+        $placeholders = [];
+        foreach ($apiKeys as $apiKey) {
+            if (!is_string($apiKey) || preg_match('/^%env\(([A-Za-z_][A-Za-z0-9_]*)\)%$/', $apiKey, $match) !== 1) {
+                continue;
+            }
+            $resolved = $this->getEnvValue($match[1]);
+            if ($resolved !== null && $resolved !== '') {
+                $placeholders[$apiKey] = $resolved;
+            }
+        }
+
+        return $placeholders;
+    }
+
+    private function getEnvValue(string $name): ?string
+    {
+        if (isset($_ENV[$name]) && is_scalar($_ENV[$name])) {
+            return (string) $_ENV[$name];
+        }
+        if (isset($_SERVER[$name]) && is_scalar($_SERVER[$name]) && !str_starts_with($name, 'HTTP_')) {
+            return (string) $_SERVER[$name];
+        }
+        $value = getenv($name);
+
+        return $value === false ? null : $value;
     }
 
     /**
