@@ -189,6 +189,44 @@ class ConfigSaveEnvPlaceholderTest extends Unit
         $this->assertStringNotContainsString(self::SECRET, (string) file_get_contents($this->file));
     }
 
+    private function declareKeys(array $raw, array $resolved): void
+    {
+        file_put_contents($this->file, Yaml::dump([
+            'pimcore_data_hub' => ['configurations' => [self::NAME => $this->payload($raw)]],
+        ], 10));
+        $parameter = Pimcore::getContainer()->getParameter('pimcore_data_hub');
+        $parameter['configurations'][self::NAME] = $this->payload($resolved);
+        $this->setParameter($parameter);
+    }
+
+    public function testDistinctPlaceholdersWithSameValueStayDistinct(): void
+    {
+        putenv('DATAHUB_TEST_API_KEY_B=' . self::SECRET);
+        $this->declareKeys(
+            ['%env(' . self::ENV_NAME . ')%', '%env(DATAHUB_TEST_API_KEY_B)%'],
+            [self::SECRET, self::SECRET]
+        );
+
+        try {
+            $written = $this->save(self::SECRET . "\n" . self::SECRET);
+        } finally {
+            putenv('DATAHUB_TEST_API_KEY_B');
+        }
+
+        $this->assertStringNotContainsString(self::SECRET, $written);
+        $this->assertStringContainsString('%env(' . self::ENV_NAME . ')%', $written);
+        $this->assertStringContainsString('%env(DATAHUB_TEST_API_KEY_B)%', $written);
+    }
+
+    public function testAddedLiteralEqualToResolvedValueIsNotRewrittenToPlaceholder(): void
+    {
+        $written = $this->save(self::SECRET . "\n" . self::SECRET);
+
+        $parsed = Yaml::parse($written);
+        $keys = $parsed['pimcore_data_hub']['configurations'][self::NAME]['security']['apikey'];
+        $this->assertSame(['%env(' . self::ENV_NAME . ')%', self::SECRET], array_values($keys));
+    }
+
     public function testMixedKeysKeepPlaceholderAndAddLiteral(): void
     {
         $written = $this->save(self::SECRET . "\nadded-literal-key-555555555");
