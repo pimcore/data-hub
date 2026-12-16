@@ -252,6 +252,51 @@ class ConfigSaveEnvPlaceholderTest extends Unit
         }
     }
 
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function structurallyInvalidYamlProvider(): array
+    {
+        return [
+            'null document' => ["~\n"],
+            'scalar document' => ["just a string\n"],
+            'empty array' => ["{}\n"],
+            'configuration missing' => [
+                "pimcore_data_hub:\n  configurations:\n    other: { general: { name: other } }\n",
+            ],
+            'apikey section missing' => [
+                "pimcore_data_hub:\n  configurations:\n    " . self::NAME . ":\n      general: { name: "
+                . self::NAME . " }\n",
+            ],
+        ];
+    }
+
+    /**
+     * @dataProvider structurallyInvalidYamlProvider
+     */
+    public function testStructurallyInvalidStoredYamlFailsClosedAndNeverWritesSecret(string $content): void
+    {
+        file_put_contents($this->file, $content);
+
+        $config = Configuration::getByName(self::NAME);
+        $this->assertNotNull($config);
+
+        $payload = $this->payload([]);
+        $payload['security']['apikey'] = self::SECRET;
+        $payload['general']['description'] = 'changed';
+
+        $controller = new NoPermissionConfigController();
+        $controller->setContainer(Pimcore::getContainer());
+        $request = new Request([], ['data' => json_encode($payload), 'modificationDate' => 1]);
+        try {
+            $controller->saveAction($request);
+        } catch (\Exception $e) {
+            // aborting the save is the expected fail-closed behaviour
+        }
+
+        $this->assertStringNotContainsString(self::SECRET, (string) file_get_contents($this->file));
+    }
+
     public function testMixedKeysKeepPlaceholderAndAddLiteral(): void
     {
         $written = $this->save(self::SECRET . "\nadded-literal-key-555555555");
