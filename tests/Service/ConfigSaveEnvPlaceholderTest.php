@@ -18,6 +18,7 @@ namespace Pimcore\Bundle\DataHubBundle\Tests\Service;
 use Codeception\Test\Unit;
 use Pimcore;
 use Pimcore\Bundle\DataHubBundle\Configuration;
+use Pimcore\Db;
 use Pimcore\Bundle\DataHubBundle\Tests\Service\Support\NoPermissionConfigController;
 use ReflectionClass;
 use Symfony\Component\HttpFoundation\Request;
@@ -35,6 +36,7 @@ class ConfigSaveEnvPlaceholderTest extends Unit
 
     protected function _before(): void
     {
+        $this->createWorkspaceTables();
         $this->originalParameter = Pimcore::getContainer()->getParameter('pimcore_data_hub');
         $dir = $this->originalParameter['config_location']['data_hub']['write_target']['options']['directory'];
         if (!is_dir($dir)) {
@@ -66,6 +68,25 @@ class ConfigSaveEnvPlaceholderTest extends Unit
             unlink($this->file);
         }
         putenv(self::ENV_NAME);
+    }
+
+    private function createWorkspaceTables(): void
+    {
+        $db = Db::get();
+        foreach (['document', 'asset', 'object'] as $type) {
+            $db->executeStatement(
+                'CREATE TABLE IF NOT EXISTS `plugin_datahub_workspaces_' . $type . '` (
+                    `cid` INT(11) UNSIGNED NOT NULL DEFAULT 0,
+                    `cpath` VARCHAR(765) NULL DEFAULT NULL,
+                    `configuration` VARCHAR(80) NOT NULL DEFAULT "0",
+                    `create` TINYINT(1) UNSIGNED NULL DEFAULT 0,
+                    `read` TINYINT(1) UNSIGNED NULL DEFAULT 0,
+                    `update` TINYINT(1) UNSIGNED NULL DEFAULT 0,
+                    `delete` TINYINT(1) UNSIGNED NULL DEFAULT 0,
+                    PRIMARY KEY (`cid`, `configuration`)
+                ) ENGINE=InnoDB'
+            );
+        }
     }
 
     private function setParameter(array $value): void
