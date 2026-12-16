@@ -120,6 +120,31 @@ class ConfigurationQueryBuilderTest extends Unit
         $this->assertSame(['edges', 'totalCount'], $listing->getType()->getFieldNames());
     }
 
+    public function testCustomMetadataValueIsOneSharedAnyScalarAndPassesStructureThrough(): void
+    {
+        $schema = $this->schema(true);
+        $types = [];
+        foreach (['Collection', 'Group', 'SubGroup', 'Key'] as $name) {
+            $pair = $this->type($schema, 'ClassificationstoreConfig' . $name . 'Metadata');
+            $types[] = $pair->getField('value')->getType();
+        }
+        $this->assertSame($types[0], $types[1]);
+        $this->assertSame($types[0], $types[2]);
+        $this->assertSame($types[0], $types[3]);
+
+        $key = new KeyConfig();
+        $key->setCustomMetadata(['list' => [1, 2], 'obj' => ['a' => ['b' => 1]], 'json' => '{"a":1}', 'none' => null]);
+        $this->assertSame(
+            [
+                ['key' => 'list', 'value' => [1, 2]],
+                ['key' => 'obj', 'value' => ['a' => ['b' => 1]]],
+                ['key' => 'json', 'value' => '{"a":1}'],
+                ['key' => 'none', 'value' => null],
+            ],
+            $this->resolver()->customMetadata($key)
+        );
+    }
+
     public function testCustomMetadataAndIdentifierAreOnlyOnTheEntitiesThatCarryThem(): void
     {
         $schema = $this->schema(true);

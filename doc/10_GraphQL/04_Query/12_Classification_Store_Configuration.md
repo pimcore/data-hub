@@ -46,8 +46,8 @@ the name of the entity is not used as a replacement.
 ## Custom Metadata
 
 If the `Classification Store Custom Metadata` setting is also enabled, collections, groups, sub groups and keys have a
-`customMetadata` field with the stored pairs `{key, value}` of that entity (`value` is JSON encoded unless it is a
-string). The store has no such field.
+`customMetadata` field with the stored pairs `{key, value}` of that entity (`value` is published as stored: a string, a
+number, a list or an object, or null; a string is never parsed). The store has no such field.
 
 ## Identifiers and Keys
 

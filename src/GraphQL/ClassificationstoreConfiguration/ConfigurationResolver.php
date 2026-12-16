@@ -294,16 +294,13 @@ final class ConfigurationResolver
     }
 
     /**
-     * @return array<int, array{key: string, value: ?string}>
+     * @return array<int, array{key: string, value: mixed}>
      */
     public function customMetadata(CollectionConfig|GroupConfig|SubGroupConfig|KeyConfig $entity): array
     {
         $pairs = [];
         foreach ($entity->getCustomMetadata() ?? [] as $key => $value) {
-            $pairs[] = [
-                'key' => (string) $key,
-                'value' => is_string($value) || $value === null ? $value : json_encode($value),
-            ];
+            $pairs[] = ['key' => (string) $key, 'value' => $value];
         }
 
         return $pairs;

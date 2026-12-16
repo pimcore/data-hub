@@ -43,6 +43,17 @@ final class ConfigurationQueryBuilder
     ) {
     }
 
+    private ?AnyValueType $metadataValueType = null;
+
+    /**
+     * One scalar shared by every entity's customMetadata: it is the same type
+     * everywhere, and a second instance under the same name is a duplicate type.
+     */
+    private function metadataValueType(): AnyValueType
+    {
+        return $this->metadataValueType ??= new AnyValueType(['name' => 'ClassificationstoreCustomMetadataValue']);
+    }
+
     /**
      * @return array<string, array<string, mixed>>
      */
@@ -172,7 +183,7 @@ final class ConfigurationQueryBuilder
             $fields['customMetadata'] = [
                 'type' => Type::listOf(Type::nonNull(new ObjectType([
                     'name' => self::PREFIX . $name . 'Metadata',
-                    'fields' => ['key' => Type::nonNull(Type::string()), 'value' => Type::string()],
+                    'fields' => ['key' => Type::nonNull(Type::string()), 'value' => $this->metadataValueType()],
                 ]))),
                 self::RESOLVE => fn ($entity) => $this->resolver->customMetadata($entity),
             ];
