@@ -166,6 +166,29 @@ class ConfigSaveEnvPlaceholderTest extends Unit
         $this->assertStringNotContainsString(self::SECRET, $written);
     }
 
+    public function testUnparseableStoredYamlFailsClosedAndNeverWritesSecret(): void
+    {
+        file_put_contents($this->file, "pimcore_data_hub: [unclosed\n  : : {");
+
+        $config = Configuration::getByName(self::NAME);
+        $this->assertNotNull($config);
+
+        $payload = $this->payload([]);
+        $payload['security']['apikey'] = self::SECRET;
+        $payload['general']['description'] = 'changed';
+
+        $controller = new NoPermissionConfigController();
+        $controller->setContainer(Pimcore::getContainer());
+        $request = new Request([], ['data' => json_encode($payload), 'modificationDate' => 1]);
+        try {
+            $controller->saveAction($request);
+        } catch (\Exception $e) {
+            // aborting the save is the expected fail-closed behaviour
+        }
+
+        $this->assertStringNotContainsString(self::SECRET, (string) file_get_contents($this->file));
+    }
+
     public function testMixedKeysKeepPlaceholderAndAddLiteral(): void
     {
         $written = $this->save(self::SECRET . "\nadded-literal-key-555555555");
