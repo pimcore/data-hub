@@ -205,11 +205,6 @@ class Dao extends Model\Dao\PimcoreLocationAwareConfigDao
                 sprintf('Unexpected structure of the existing configuration file "%s".', $file)
             );
         }
-        $apiKeys = $configurations[$name]['security']['apikey'] ?? [];
-        if (!is_array($apiKeys)) {
-            $apiKeys = [$apiKeys];
-        }
-
         // the container parameter holds the values with all env placeholders (and processors) already resolved
         $containerConfig = \Pimcore::getContainer()->getParameter('pimcore_data_hub');
         $resolvedKeys = $containerConfig['configurations'][$name]['security']['apikey'] ?? [];
@@ -217,6 +212,25 @@ class Dao extends Model\Dao\PimcoreLocationAwareConfigDao
             $resolvedKeys = [$resolvedKeys];
         }
         $resolvedKeys = array_values($resolvedKeys);
+        $hasResolvedKeys = array_filter(
+            $resolvedKeys,
+            static fn ($key): bool => is_string($key) && $key !== ''
+        ) !== [];
+
+        $storedSecurity = $configurations[$name]['security'] ?? null;
+        if ($hasResolvedKeys
+            && (!is_array($storedSecurity) || !array_key_exists('apikey', $storedSecurity))) {
+            // fail closed: the stored file does not declare the API keys the loaded configuration has,
+            // so it cannot tell which of them are placeholders; never fall back to writing the resolved secrets
+            throw new \RuntimeException(
+                sprintf('The existing configuration file "%s" does not declare the API keys.', $file)
+            );
+        }
+
+        $apiKeys = $storedSecurity['apikey'] ?? [];
+        if (!is_array($apiKeys)) {
+            $apiKeys = [$apiKeys];
+        }
 
         $placeholders = [];
         foreach (array_values($apiKeys) as $position => $apiKey) {
