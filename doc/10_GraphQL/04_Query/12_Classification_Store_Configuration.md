@@ -8,7 +8,8 @@ It is disabled by default.
 The value queries (`csGroup`, `csFeature*`) describe what is stored on one object; these queries describe what the store
 offers. A key that belongs to no group, a group that is active on no object and a disabled key are all returned.
 
-- `getClassificationstoreConfiguration(id: Int!)` returns one store by its numeric id, `null` if there is none.
+- `getClassificationstoreConfiguration(id: Int, identifier: String)` returns one store by its numeric id or by its
+  identifier, `null` if there is none. Exactly one of the two arguments is required.
 - `getClassificationstoreConfigurationListing` returns a connection of the stores the endpoint's published classes
   reach, in ascending id order.
 
@@ -51,7 +52,7 @@ string). The store has no such field.
 ## Identifiers and Keys
 
 Stores, collections, groups, sub groups and keys have `identifier`, `null` if none is stored. A key has its `type` as
-stored, also for the types the value queries do not publish (e.g. `structuredTable`, `password`), an `enabled` flag and
+stored, also for the types the value queries do not publish (e.g. `structuredTable`, `password`), an `enabled` flag, its `definition` (the stored value definition, JSON text) and
 `localized`: the stored flag, or `null` where the key has none and inherits the flag of the class field.
 
 ##### Sample Request

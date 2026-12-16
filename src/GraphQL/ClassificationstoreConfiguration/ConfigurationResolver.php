@@ -59,9 +59,23 @@ final class ConfigurationResolver
     ) {
     }
 
-    public function getStore(int $id): ?StoreConfig
+    /**
+     * One store by `id` or by `identifier`, exactly one of them; null if there is none or it is outside the
+     * endpoint's store set.
+     */
+    public function getStore(array $args): ?StoreConfig
     {
-        return in_array($id, $this->storeIds(), true) ? $this->storeLoader->byId($id) : null;
+        $id = $args['id'] ?? null;
+        $identifier = $args['identifier'] ?? null;
+        if (($id === null) === ($identifier === null)) {
+            throw new UserError('Exactly one of the arguments `id` and `identifier` is required.');
+        }
+
+        $store = $id !== null
+            ? $this->storeLoader->byId((int) $id)
+            : $this->storeLoader->byIdentifier((string) $identifier);
+
+        return $store !== null && in_array((int) $store->getId(), $this->storeIds(), true) ? $store : null;
     }
 
     /**

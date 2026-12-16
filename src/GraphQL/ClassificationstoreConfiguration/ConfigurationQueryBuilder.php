@@ -63,6 +63,11 @@ final class ConfigurationQueryBuilder
             'type' => ['type' => Type::string(), self::RESOLVE => static fn ($entity) => $entity->getType()],
             'localized' => ['type' => Type::boolean(), self::RESOLVE => static fn ($entity) => $entity->getLocalized()],
             'enabled' => ['type' => Type::boolean(), self::RESOLVE => static fn ($entity) => $entity->getEnabled()],
+            'definition' => [
+                'type' => Type::string(),
+                self::DESCRIPTION => 'The stored value definition of the key, as JSON text',
+                self::RESOLVE => static fn ($entity) => $entity->getDefinition(),
+            ],
         ]);
         $keys = $this->connection('Key', $key);
         $groupKeys = $this->connection('GroupKey', $key, ['subGroup' => Type::string()]);
@@ -102,10 +107,11 @@ final class ConfigurationQueryBuilder
             self::FIELD_GET => [
                 'name' => self::FIELD_GET,
                 'args' => [
-                    'id' => ['type' => Type::nonNull(Type::int()), self::DESCRIPTION => 'The numeric id of the store'],
+                    'id' => ['type' => Type::int(), self::DESCRIPTION => 'The numeric id of the store'],
+                    'identifier' => ['type' => Type::string(), self::DESCRIPTION => 'The identifier of the store'],
                 ],
                 'type' => $store,
-                self::RESOLVE => fn ($value, array $args) => $this->resolver->getStore($args['id']),
+                self::RESOLVE => fn ($value, array $args) => $this->resolver->getStore($args),
             ],
             self::FIELD_LISTING => [
                 'name' => self::FIELD_LISTING,

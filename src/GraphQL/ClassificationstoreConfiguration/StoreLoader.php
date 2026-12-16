@@ -17,7 +17,7 @@ namespace Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration;
 use Pimcore\Model\DataObject\Classificationstore\StoreConfig;
 
 /**
- * Loads a store by id through its listing, so the resolver holds no static call into the model.
+ * Loads a store by id or identifier through its listing, so the resolver holds no static call into the model.
  *
  * @internal
  */
@@ -27,6 +27,14 @@ class StoreLoader
     {
         $listing = new StoreConfig\Listing();
         $listing->setCondition('`id` = ?', [$id]);
+
+        return $listing->load()[0] ?? null;
+    }
+
+    public function byIdentifier(string $identifier): ?StoreConfig
+    {
+        $listing = new StoreConfig\Listing();
+        $listing->setCondition('`identifier` = ?', [$identifier]);
 
         return $listing->load()[0] ?? null;
     }

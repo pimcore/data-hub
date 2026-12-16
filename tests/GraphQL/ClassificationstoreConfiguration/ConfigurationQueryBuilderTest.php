@@ -311,6 +311,45 @@ class ConfigurationQueryBuilderTest extends Unit
         $this->assertSame('Only a description', $labels[0]['description']);
     }
 
+    public function testAStoreIsFetchedByIdentifierAndAnOutOfScopeOrUnknownOneIsNull(): void
+    {
+        $store = $this->fixtureStore();
+        $outside = $this->fixtureStore(false);
+        $query = static fn (string $identifier) => '{ getClassificationstoreConfiguration(identifier: "'
+            . $identifier . '") { id name identifier } }';
+
+        $data = $this->execute($query($store->getIdentifier()))[self::QUERY_FIELD];
+        $this->assertSame($store->getId(), $data['id']);
+        $this->assertNull($this->execute($query($outside->getIdentifier()))[self::QUERY_FIELD]);
+        $this->assertNull($this->execute($query('no-such-store-identifier'))[self::QUERY_FIELD]);
+    }
+
+    public function testExactlyOneOfIdAndIdentifierIsRequired(): void
+    {
+        $store = $this->fixtureStore();
+        foreach (['', '(id: ' . $store->getId() . ', identifier: "' . $store->getIdentifier() . '")'] as $arguments) {
+            $result = GraphQL::executeQuery(
+                $this->schema(true),
+                '{ getClassificationstoreConfiguration' . $arguments . ' { name } }'
+            )->toArray();
+            $this->assertStringContainsString('`id` and `identifier`', $result['errors'][0]['message']);
+        }
+    }
+
+    public function testAKeyPublishesItsStoredDefinition(): void
+    {
+        $store = $this->fixtureStore();
+        $key = $this->key($store, 'cs-definition-key', 'input', true);
+        $key->setDefinition('{"fieldtype":"input","name":"cs-definition-key"}');
+        $key->save();
+
+        $node = $this->execute(
+            self::QUERY_BY_ID . $store->getId() . ') { keys { edges { node { definition } } } } }'
+        )[self::QUERY_FIELD]['keys']['edges'][0]['node'];
+
+        $this->assertSame($key->getDefinition(), $node['definition']);
+    }
+
     public function testAMissingStoreIdIsNull(): void
     {
         $data = $this->execute(self::QUERY_BY_ID . '2147483646) { name } }');
@@ -554,7 +593,7 @@ class ConfigurationQueryBuilderTest extends Unit
         ]]]);
         $resolver = new ConfigurationResolver($configuration, new StoreLoader(), $this->resolverReader());
 
-        $this->assertSame($store->getId(), $resolver->getStore($store->getId())?->getId());
+        $this->assertSame($store->getId(), $resolver->getStore(['id' => $store->getId()])?->getId());
     }
 
     public function testAnOutOfScopeStoreResolvesToNullWithoutAnError(): void
