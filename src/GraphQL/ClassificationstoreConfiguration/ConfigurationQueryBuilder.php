@@ -16,6 +16,7 @@ namespace Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration;
 
 use GraphQL\Type\Definition\ObjectType;
 use GraphQL\Type\Definition\Type;
+use Pimcore\Bundle\DataHubBundle\GraphQL\SharedType\AnyValueType;
 use Pimcore\Model\DataObject\Classificationstore\LabelEntityType;
 
 /**
@@ -64,9 +65,13 @@ final class ConfigurationQueryBuilder
             'localized' => ['type' => Type::boolean(), self::RESOLVE => static fn ($entity) => $entity->getLocalized()],
             'enabled' => ['type' => Type::boolean(), self::RESOLVE => static fn ($entity) => $entity->getEnabled()],
             'definition' => [
-                'type' => Type::string(),
-                self::DESCRIPTION => 'The stored value definition of the key, as JSON text',
-                self::RESOLVE => static fn ($entity) => $entity->getDefinition(),
+                'type' => Type::nonNull(new AnyValueType(['name' => 'ClassificationstoreKeyDefinition'])),
+                self::DESCRIPTION => 'The decoded value definition of the key; [] where none is stored',
+                self::RESOLVE => static function ($entity): array {
+                    $definition = json_decode((string) $entity->getDefinition(), true);
+
+                    return is_array($definition) ? $definition : [];
+                },
             ],
         ]);
         $keys = $this->connection('Key', $key);

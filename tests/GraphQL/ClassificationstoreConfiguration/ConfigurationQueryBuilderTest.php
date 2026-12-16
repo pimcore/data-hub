@@ -336,18 +336,41 @@ class ConfigurationQueryBuilderTest extends Unit
         }
     }
 
-    public function testAKeyPublishesItsStoredDefinition(): void
+    public function testAKeyPublishesItsStoredDefinitionDecoded(): void
     {
         $store = $this->fixtureStore();
-        $key = $this->key($store, 'cs-definition-key', 'input', true);
-        $key->setDefinition('{"fieldtype":"input","name":"cs-definition-key"}');
+        $key = $this->key($store, 'cs-definition-key', 'select', true);
+        $key->setDefinition('{"fieldtype":"select","options":[{"key":"A","value":"a"},{"key":"B","value":"b"}]}');
         $key->save();
 
         $node = $this->execute(
             self::QUERY_BY_ID . $store->getId() . ') { keys { edges { node { definition } } } } }'
         )[self::QUERY_FIELD]['keys']['edges'][0]['node'];
 
-        $this->assertSame($key->getDefinition(), $node['definition']);
+        $this->assertSame(
+            ['fieldtype' => 'select', 'options' => [['key' => 'A', 'value' => 'a'], ['key' => 'B', 'value' => 'b']]],
+            $node['definition']
+        );
+    }
+
+    public function testAKeyWithoutADefinitionPublishesAnEmptyOne(): void
+    {
+        $store = $this->fixtureStore();
+        $empty = $this->key($store, 'cs-definition-empty', 'input', true);
+        $empty->setDefinition('');
+        $empty->save();
+        $null = $this->key($store, 'cs-definition-null', 'input', true);
+        $null->setDefinition(null);
+        $null->save();
+
+        $edges = $this->execute(
+            self::QUERY_BY_ID . $store->getId() . ') { keys { edges { node { definition } } } } }'
+        )[self::QUERY_FIELD]['keys']['edges'];
+
+        $this->assertCount(2, $edges);
+        foreach ($edges as $edge) {
+            $this->assertSame([], $edge['node']['definition']);
+        }
     }
 
     public function testAMissingStoreIdIsNull(): void

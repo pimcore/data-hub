@@ -52,7 +52,7 @@ string). The store has no such field.
 ## Identifiers and Keys
 
 Stores, collections, groups, sub groups and keys have `identifier`, `null` if none is stored. A key has its `type` as
-stored, also for the types the value queries do not publish (e.g. `structuredTable`, `password`), an `enabled` flag, its `definition` (the stored value definition, JSON text) and
+stored, also for the types the value queries do not publish (e.g. `structuredTable`, `password`), an `enabled` flag, its `definition` (the decoded value definition, the same object Simple REST publishes; empty where none is stored) and
 `localized`: the stored flag, or `null` where the key has none and inherits the flag of the class field.
 
 ##### Sample Request
