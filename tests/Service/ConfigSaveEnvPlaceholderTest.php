@@ -227,6 +227,31 @@ class ConfigSaveEnvPlaceholderTest extends Unit
         $this->assertSame(['%env(' . self::ENV_NAME . ')%', self::SECRET], array_values($keys));
     }
 
+    public function testCloneKeepsPlaceholderInNewFile(): void
+    {
+        $newName = 'envplaceholdertestclone';
+        $newFile = dirname($this->file) . '/' . $newName . '.yaml';
+
+        try {
+            $this->assertTrue(Configuration::getByName(self::NAME)->isWriteable());
+            $controller = new NoPermissionConfigController();
+            $controller->setContainer(Pimcore::getContainer());
+            $request = new Request(['name' => $newName, 'originalName' => self::NAME]);
+            $response = $controller->cloneAction($request);
+            $result = json_decode((string) $response->getContent(), true);
+            $this->assertTrue($result['success'] ?? false, (string) $response->getContent());
+
+            $this->assertFileExists($newFile);
+            $written = (string) file_get_contents($newFile);
+            $this->assertStringNotContainsString(self::SECRET, $written);
+            $this->assertStringContainsString('%env(' . self::ENV_NAME . ')%', $written);
+        } finally {
+            if (file_exists($newFile)) {
+                unlink($newFile);
+            }
+        }
+    }
+
     public function testMixedKeysKeepPlaceholderAndAddLiteral(): void
     {
         $written = $this->save(self::SECRET . "\nadded-literal-key-555555555");

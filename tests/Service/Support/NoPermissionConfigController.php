@@ -10,6 +10,10 @@ class NoPermissionConfigController extends ConfigController
     {
     }
 
+    protected function checkPermissionsHasOneOf(array $permissions): void
+    {
+    }
+
     protected function checkPermission(string $permission): void
     {
     }
