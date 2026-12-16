@@ -48,7 +48,10 @@ final class ConfigurationResolver
     /** @var array<string, array<int, true>> ids of the pages served whose labels were not asked for yet, by type */
     private array $pending = [];
 
-    /** @var array<int, array<int, array{option: string, language: string, label: ?string}>> option label rows by key id */
+    /**
+     * @var array<int, array<int, array{option: string, language: string, label: ?string}>>
+     *      option label rows by key id
+     */
     private array $preloadedOptionLabels = [];
 
     /** @var array<int, true> ids of the key pages served whose option labels were not asked for yet */
@@ -327,7 +330,11 @@ final class ConfigurationResolver
         // the columns are utf8mb4_bin, so a byte comparison is the order the table itself keeps;
         // strcmp, because <=> would compare numeric strings such as '10' and '2' as numbers
         foreach ($byKey as &$rows) {
-            usort($rows, static fn (array $a, array $b) => strcmp($a['option'], $b['option']) ?: strcmp($a['language'], $b['language']));
+            usort(
+                $rows,
+                static fn (array $a, array $b) => strcmp($a['option'], $b['option'])
+                    ?: strcmp($a['language'], $b['language'])
+            );
         }
         unset($rows);
 

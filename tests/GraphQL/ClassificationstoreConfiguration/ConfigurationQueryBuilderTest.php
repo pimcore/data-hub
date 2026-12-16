@@ -68,6 +68,10 @@ class ConfigurationQueryBuilderTest extends Unit
 
     private const LISTING_FIELD = 'getClassificationstoreConfigurationListing';
 
+    private const KEYS_WITH_ID = ') { keys { edges { node { id ';
+
+    private const CLOSE_FIVE = ' } } } } }';
+
     private const OPTION_LABELS_FIELD = 'optionLabels';
 
     private const OPTION_LABELS = 'optionLabels { option language label }';
@@ -618,7 +622,7 @@ class ConfigurationQueryBuilderTest extends Unit
         $this->optionLabel($select, 'gone', 'de', 'Weg');
 
         $keys = $this->execute(
-            self::QUERY_BY_ID . $store->getId() . ') { keys { edges { node { id ' . self::OPTION_LABELS . ' } } } } }'
+            self::QUERY_BY_ID . $store->getId() . self::KEYS_WITH_ID . self::OPTION_LABELS . self::CLOSE_FIVE
         )[self::QUERY_FIELD]['keys']['edges'];
 
         $byId = array_column(array_column($keys, 'node'), self::OPTION_LABELS_FIELD, 'id');
@@ -672,7 +676,7 @@ class ConfigurationQueryBuilderTest extends Unit
             $this->optionLabel($key, 'a', 'en', 'A');
         }
         $query = static fn (int $first, string $fields) => self::QUERY_BY_ID . $store->getId()
-            . ') { keys(first: ' . $first . ') { edges { node { id ' . $fields . ' } } } } }';
+            . ') { keys(first: ' . $first . ') { edges { node { id ' . $fields . self::CLOSE_FIVE;
 
         $five = $this->selects($query(5, self::OPTION_LABELS));
         $fifteen = $this->selects($query(15, self::OPTION_LABELS));
@@ -692,7 +696,7 @@ class ConfigurationQueryBuilderTest extends Unit
         $this->relate($group, $key);
         $this->optionLabel($key, 'a', 'de', 'Ah');
         $query = static fn (string $fields) => self::QUERY_BY_ID . $store->getId()
-            . ') { keys { edges { node { id ' . $fields . ' } } } groups { edges { node { keys { edges { node { id '
+            . self::KEYS_WITH_ID . $fields . ' } } } groups { edges { node { keys { edges { node { id '
             . $fields . ' } } } } } } } }';
 
         $without = $this->selects($query(''));
@@ -708,7 +712,7 @@ class ConfigurationQueryBuilderTest extends Unit
         $this->key($store, 'cs-norows-two', 'select', true);
 
         $keys = $this->execute(
-            self::QUERY_BY_ID . $store->getId() . ') { keys { edges { node { ' . self::OPTION_LABELS . ' } } } } }'
+            self::QUERY_BY_ID . $store->getId() . ') { keys { edges { node { ' . self::OPTION_LABELS . self::CLOSE_FIVE
         )[self::QUERY_FIELD]['keys']['edges'];
 
         $this->assertSame([[], []], array_column(array_column($keys, 'node'), self::OPTION_LABELS_FIELD));
@@ -727,7 +731,7 @@ class ConfigurationQueryBuilderTest extends Unit
             }
         }
         $query = static fn (StoreConfig $store, string $fields) => self::QUERY_BY_ID . $store->getId()
-            . ') { keys { edges { node { id ' . $fields . ' } } } } }';
+            . self::KEYS_WITH_ID . $fields . self::CLOSE_FIVE;
 
         $this->assertSame($this->selects($query($withoutRows, '')), $this->selects($query($withRows, '')));
         $this->assertSame(
@@ -747,13 +751,14 @@ class ConfigurationQueryBuilderTest extends Unit
         }
         $page = static fn (int $after) => self::QUERY_BY_ID . $store->getId()
             . ') { keys(first: 2, after: ' . $after . ') { totalCount edges { node { name ' . self::OPTION_LABELS
-            . ' } } } } }';
+            . self::CLOSE_FIVE;
 
         $first = $this->execute($page(0))[self::QUERY_FIELD]['keys'];
         $second = $this->execute($page(2))[self::QUERY_FIELD]['keys'];
 
         $this->assertSame([3, 3], [$first['totalCount'], $second['totalCount']]);
-        $this->assertSame(['cs-opt-page-a', 'cs-opt-page-b'], array_column(array_column($first['edges'], 'node'), 'name'));
+        $firstNames = array_column(array_column($first['edges'], 'node'), 'name');
+        $this->assertSame(['cs-opt-page-a', 'cs-opt-page-b'], $firstNames);
         $this->assertSame(['cs-opt-page-c'], array_column(array_column($second['edges'], 'node'), 'name'));
         $this->assertCount(3, $second['edges'][0]['node'][self::OPTION_LABELS_FIELD]);
     }
