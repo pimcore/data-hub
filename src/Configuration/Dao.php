@@ -125,13 +125,28 @@ class Dao extends Model\Dao\PimcoreLocationAwareConfigDao
             $apiKeys = [$apiKeys];
         }
 
+        $used = [];
+        $unmatched = [];
+        // prefer the entry at the same position, so placeholder identity is kept
         foreach ($apiKeys as $index => $apiKey) {
+            if (is_string($apiKey) && $apiKey !== '' && isset($placeholders[$index])
+                && hash_equals($placeholders[$index]['resolved'], $apiKey)) {
+                $apiKeys[$index] = $placeholders[$index]['placeholder'];
+                $used[$index] = true;
+            } else {
+                $unmatched[] = $index;
+            }
+        }
+        // otherwise (e.g. a key before it was removed), use each remaining placeholder only once
+        foreach ($unmatched as $index) {
+            $apiKey = $apiKeys[$index];
             if (!is_string($apiKey) || $apiKey === '') {
                 continue;
             }
-            foreach ($placeholders as $placeholder => $resolved) {
-                if (hash_equals($resolved, $apiKey)) {
-                    $apiKeys[$index] = $placeholder;
+            foreach ($placeholders as $position => $entry) {
+                if (!isset($used[$position]) && hash_equals($entry['resolved'], $apiKey)) {
+                    $apiKeys[$index] = $entry['placeholder'];
+                    $used[$position] = true;
 
                     break;
                 }
@@ -144,7 +159,7 @@ class Dao extends Model\Dao\PimcoreLocationAwareConfigDao
     }
 
     /**
-     * @return array<string, string> placeholder => resolved value
+     * @return array<int, array{placeholder: string, resolved: string}> stored position => placeholder and value
      */
     private function getStoredApiKeyEnvPlaceholders(string $name): array
     {
@@ -162,7 +177,12 @@ class Dao extends Model\Dao\PimcoreLocationAwareConfigDao
         try {
             $raw = Yaml::parseFile($file);
         } catch (\Exception $e) {
-            return [];
+            // fail closed: never fall back to writing the resolved secrets
+            throw new \RuntimeException(
+                sprintf('Unable to parse the existing configuration file "%s": %s', $file, $e->getMessage()),
+                0,
+                $e
+            );
         }
 
         $apiKeys = $raw['pimcore_data_hub']['configurations'][$name]['security']['apikey'] ?? [];
@@ -171,13 +191,13 @@ class Dao extends Model\Dao\PimcoreLocationAwareConfigDao
         }
 
         $placeholders = [];
-        foreach ($apiKeys as $apiKey) {
+        foreach (array_values($apiKeys) as $position => $apiKey) {
             if (!is_string($apiKey) || preg_match('/^%env\(([A-Za-z_][A-Za-z0-9_]*)\)%$/', $apiKey, $match) !== 1) {
                 continue;
             }
             $resolved = $this->getEnvValue($match[1]);
             if ($resolved !== null && $resolved !== '') {
-                $placeholders[$apiKey] = $resolved;
+                $placeholders[$position] = ['placeholder' => $apiKey, 'resolved' => $resolved];
             }
         }
 
