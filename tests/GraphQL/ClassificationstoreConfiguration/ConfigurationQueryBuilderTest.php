@@ -358,7 +358,7 @@ class ConfigurationQueryBuilderTest extends Unit
     {
         $store = $this->fixtureStore();
         $null = $this->key($store, 'cs-definition-null', 'input', true);
-        $null->setDefinition(null);
+        // no setDefinition(): KeyConfig::setDefinition() takes a string, so a key never given one is the null case
         $null->save();
 
         $edges = $this->execute(
