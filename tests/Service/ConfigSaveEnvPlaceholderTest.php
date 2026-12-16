@@ -297,6 +297,32 @@ class ConfigSaveEnvPlaceholderTest extends Unit
         $this->assertStringNotContainsString(self::SECRET, (string) file_get_contents($this->file));
     }
 
+    /**
+     * @return array<string, array{string}>
+     */
+    public static function envProcessorPlaceholderProvider(): array
+    {
+        return [
+            'string processor' => ['%env(string:' . self::ENV_NAME . ')%'],
+            'resolve processor' => ['%env(resolve:' . self::ENV_NAME . ')%'],
+            'trim processor' => ['%env(trim:' . self::ENV_NAME . ')%'],
+            'chained processors' => ['%env(trim:string:' . self::ENV_NAME . ')%'],
+        ];
+    }
+
+    /**
+     * @dataProvider envProcessorPlaceholderProvider
+     */
+    public function testUnchangedKeyWithEnvProcessorKeepsPlaceholderOnSave(string $placeholder): void
+    {
+        $this->declareKeys([$placeholder], [self::SECRET]);
+
+        $written = $this->save(self::SECRET);
+
+        $this->assertStringNotContainsString(self::SECRET, $written);
+        $this->assertStringContainsString($placeholder, $written);
+    }
+
     public function testMixedKeysKeepPlaceholderAndAddLiteral(): void
     {
         $written = $this->save(self::SECRET . "\nadded-literal-key-555555555");
