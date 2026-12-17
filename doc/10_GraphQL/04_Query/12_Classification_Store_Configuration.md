@@ -43,6 +43,14 @@ Every entity, the store included, has `labels`: one entry per stored label row, 
 stored row has no entry, `description` is `null` where the row has none, and an entity without rows has an empty list;
 the name of the entity is not used as a replacement.
 
+## Option Labels
+
+A key has `optionLabels`: one entry `{option, language, label}` per stored option label row of that key, in ascending
+order of `option`, then `language`. The rows are published as stored, without language fallback or resolution: a
+language that is not a valid language of the installation, or an option the key's `definition` no longer lists, is
+still published. An absent row has no entry, `label` is `null` where the row has none, and a key without rows has an
+empty list. The list is the same on a key wherever it appears, in `store.keys` or in `group.keys`.
+
 ## Custom Metadata
 
 If the `Classification Store Custom Metadata` setting is also enabled, collections, groups, sub groups and keys have a

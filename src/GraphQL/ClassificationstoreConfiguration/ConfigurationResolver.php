@@ -26,6 +26,7 @@ use Pimcore\Model\DataObject\Classificationstore\KeyConfig;
 use Pimcore\Model\DataObject\Classificationstore\KeyGroupRelation;
 use Pimcore\Model\DataObject\Classificationstore\Label;
 use Pimcore\Model\DataObject\Classificationstore\LabelEntityType;
+use Pimcore\Model\DataObject\Classificationstore\OptionLabel;
 use Pimcore\Model\DataObject\Classificationstore\StoreConfig;
 use Pimcore\Model\DataObject\Classificationstore\SubGroupConfig;
 
@@ -46,6 +47,15 @@ final class ConfigurationResolver
 
     /** @var array<string, array<int, true>> ids of the pages served whose labels were not asked for yet, by type */
     private array $pending = [];
+
+    /**
+     * @var array<int, array<int, array{option: string, language: string, label: ?string}>>
+     *      option label rows by key id
+     */
+    private array $preloadedOptionLabels = [];
+
+    /** @var array<int, true> ids of the key pages served whose option labels were not asked for yet */
+    private array $pendingOptionLabels = [];
 
     private const DEFAULT_PAGE_SIZE = 100;
 
@@ -270,6 +280,68 @@ final class ConfigurationResolver
     }
 
     /**
+     * One entry per stored option label row of the key, as stored, ascending by option then language.
+     *
+     * @return array<int, array{option: string, language: string, label: ?string}>
+     */
+    public function optionLabels(?int $keyId): array
+    {
+        if ($keyId === null) {
+            return [];
+        }
+
+        if (!isset($this->preloadedOptionLabels[$keyId])) {
+            $ids = array_keys($this->pendingOptionLabels);
+            $ids[] = $keyId;
+            $this->pendingOptionLabels = [];
+            $byKey = $this->loadOptionLabels($ids);
+            foreach ($ids as $id) {
+                $this->preloadedOptionLabels[$id] = $byKey[$id] ?? [];
+            }
+        }
+
+        return $this->preloadedOptionLabels[$keyId];
+    }
+
+    /**
+     * One listing for a whole page of keys.
+     *
+     * @param array<int, int> $ids
+     *
+     * @return array<int, array<int, array{option: string, language: string, label: ?string}>> by key id
+     */
+    private function loadOptionLabels(array $ids): array
+    {
+        $ids = array_map('intval', $ids);
+        if ($ids === []) {
+            return [];
+        }
+
+        $list = new OptionLabel\Listing();
+        $list->setCondition('`keyId` IN (' . implode(',', $ids) . ')');
+        $byKey = [];
+        foreach ($list->load() as $row) {
+            $byKey[$row->getKeyId()][] = [
+                'option' => $row->getOptionValue(),
+                'language' => $row->getLanguage(),
+                'label' => $row->getLabel(),
+            ];
+        }
+        // the columns are utf8mb4_bin, so a byte comparison is the order the table itself keeps;
+        // strcmp, because <=> would compare numeric strings such as '10' and '2' as numbers
+        foreach ($byKey as &$rows) {
+            usort(
+                $rows,
+                static fn (array $a, array $b) => strcmp($a['option'], $b['option'])
+                    ?: strcmp($a['language'], $b['language'])
+            );
+        }
+        unset($rows);
+
+        return $byKey;
+    }
+
+    /**
      * One listing for a whole page of entities.
      *
      * @param array<int, int> $ids
@@ -383,8 +455,15 @@ final class ConfigurationResolver
         }
 
         // remember the page; the labels are only fetched if a node of it asks for them
+        if ($type === LabelEntityType::Key) {
+            // a page's nodes resolve right after it is served, so only the latest key page can still ask
+            $this->pendingOptionLabels = [];
+        }
         foreach ($ids as $id) {
             $this->pending[$type->value][(int) $id] = true;
+            if ($type === LabelEntityType::Key && !isset($this->preloadedOptionLabels[(int) $id])) {
+                $this->pendingOptionLabels[(int) $id] = true;
+            }
         }
 
         return ['edges' => $edges, 'totalCount' => $total];
