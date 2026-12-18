@@ -17,9 +17,10 @@ declare(strict_types=1);
 
 namespace Pimcore\Bundle\DataHubBundle\Tests\GraphQL;
 
+use ArrayObject;
 use Codeception\Test\Unit;
 use GraphQL\Type\Definition\ResolveInfo;
-use GraphQL\Type\Definition\Type;
+use Pimcore;
 use Pimcore\Bundle\DataHubBundle\Configuration;
 use Pimcore\Bundle\DataHubBundle\GraphQL\DocumentElementType\RelationsType;
 use Pimcore\Bundle\DataHubBundle\GraphQL\DocumentElementType\RelationType;
@@ -84,13 +85,24 @@ class DocumentRelationWorkspaceTest extends Unit
 
     private function info(): ResolveInfo
     {
-        return (new ReflectionClass(ResolveInfo::class))->newInstanceWithoutConstructor();
+        $info = (new ReflectionClass(ResolveInfo::class))->newInstanceWithoutConstructor();
+        $info->fieldNodes = new ArrayObject();
+
+        return $info;
+    }
+
+    /**
+     * Service is final on this line and cannot be doubled, so the container instance is used.
+     */
+    private function service(): Service
+    {
+        return Pimcore::getContainer()->get(Service::class);
     }
 
     public function testRelationOutsideWorkspaceIsNotResolved(): void
     {
         $this->useWorkspace(false);
-        $service = $this->createMock(Service::class);
+        $service = $this->service();
 
         $result = RelationHelper::processRelation($this->denied, $service, [], [], $this->info());
 
@@ -100,7 +112,7 @@ class DocumentRelationWorkspaceTest extends Unit
     public function testRelationInsideWorkspaceIsResolved(): void
     {
         $this->useWorkspace(false);
-        $service = $this->createMock(Service::class);
+        $service = $this->service();
 
         $result = RelationHelper::processRelation($this->allowed, $service, [], [], $this->info());
 
@@ -111,7 +123,7 @@ class DocumentRelationWorkspaceTest extends Unit
     public function testRelationResolvedWhenPermissionCheckSkipped(): void
     {
         $this->useWorkspace(true);
-        $service = $this->createMock(Service::class);
+        $service = $this->service();
 
         $result = RelationHelper::processRelation($this->denied, $service, [], [], $this->info());
 
@@ -129,7 +141,7 @@ class DocumentRelationWorkspaceTest extends Unit
 
         try {
             $resolver = new Hardlink();
-            $resolver->setGraphQLService($this->createMock(Service::class));
+            $resolver->setGraphQLService($this->service());
             $result = $resolver->resolveTarget(['id' => $hardlink->getId()], [], [], $this->info());
             $this->assertNull($result);
         } finally {
@@ -208,8 +220,7 @@ class DocumentRelationWorkspaceTest extends Unit
             $targets
         )));
 
-        $service = $this->createMock(Service::class);
-        $service->method('buildGeneralType')->willReturn(Type::string());
+        $service = $this->service();
         $property = (new ReflectionClass(RelationsType::class))->getProperty('instance');
         $property->setValue(null, null);
         $resolve = RelationsType::getInstance($service)->getField('relations')->resolveFn;
@@ -219,8 +230,7 @@ class DocumentRelationWorkspaceTest extends Unit
 
     private function resolveRelationField(string $field, Relation $editable): mixed
     {
-        $service = $this->createMock(Service::class);
-        $service->method('buildGeneralType')->willReturn(Type::string());
+        $service = $this->service();
         $property = (new ReflectionClass(RelationType::class))->getProperty('instance');
         $property->setValue(null, null);
         $type = RelationType::getInstance($service);
