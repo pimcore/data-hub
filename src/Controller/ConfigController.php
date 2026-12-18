@@ -229,6 +229,7 @@ class ConfigController extends \Pimcore\Controller\UserAwareController
             $this->checkPermissionsHasOneOf(['plugin_datahub_admin', 'plugin_datahub_adapter_' . $originalConfig->getType()]);
 
             $originalConfig->setName($name);
+            $originalConfig->getDao()->setPlaceholderSourceName($originalName);
             $originalConfig->save();
 
             return $this->json(['success' => true, 'name' => $name]);

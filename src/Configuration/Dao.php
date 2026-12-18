@@ -19,6 +19,7 @@ use Pimcore\Bundle\DataHubBundle\Configuration;
 use Pimcore\Config;
 use Pimcore\Model;
 use Symfony\Component\Uid\Uuid as Uid;
+use Symfony\Component\Yaml\Yaml;
 
 /**
  * Class Dao
@@ -46,6 +47,21 @@ class Dao extends Model\Dao\PimcoreLocationAwareConfigDao
      */
     private const LEGACY_FILE = 'datahub-configurations.php';
 
+    private ?array $storageConfig = null;
+
+    private ?string $placeholderSourceName = null;
+
+    /**
+     * @internal
+     *
+     * Name of the stored configuration whose `%env()%` API key placeholders are kept on the next save
+     * (used when a configuration is saved under a new name, e.g. on clone).
+     */
+    public function setPlaceholderSourceName(?string $name): void
+    {
+        $this->placeholderSourceName = $name;
+    }
+
     /**
      * @deprecated Will be removed as soon as Pimcore 10.6 isn´t supported anymore.
      */
@@ -57,6 +73,7 @@ class Dao extends Model\Dao\PimcoreLocationAwareConfigDao
 
         if (\Pimcore\Version::getMajorVersion() >= 11) {
             $storageConfig = $config['config_location']['data_hub'];
+            $this->storageConfig = $storageConfig;
 
             parent::configure([
                 'containerConfig' => $config['configurations'] ?? [],
@@ -96,7 +113,137 @@ class Dao extends Model\Dao\PimcoreLocationAwareConfigDao
         $this->model->setModificationDate($ts);
 
         $data = $this->model->getObjectVars();
+        $data = $this->restoreApiKeyEnvPlaceholders($this->placeholderSourceName ?? $this->model->getName(), $data);
         $this->saveData($this->model->getName(), $data);
+    }
+
+    /**
+     * Puts back the `%env(...)%` placeholders of the stored API keys for keys whose value was not changed,
+     * so that saving a configuration never writes the resolved secret into the YAML file.
+     */
+    private function restoreApiKeyEnvPlaceholders(string $name, array $data): array
+    {
+        if (!isset($data['security']['apikey'])) {
+            return $data;
+        }
+
+        $placeholders = $this->getStoredApiKeyEnvPlaceholders($name);
+        if ($placeholders === []) {
+            return $data;
+        }
+
+        $apiKeys = $data['security']['apikey'];
+        $isArray = is_array($apiKeys);
+        if (!$isArray) {
+            $apiKeys = [$apiKeys];
+        }
+
+        $used = [];
+        $unmatched = [];
+        // prefer the entry at the same position, so placeholder identity is kept
+        foreach ($apiKeys as $index => $apiKey) {
+            if (is_string($apiKey) && $apiKey !== '' && isset($placeholders[$index])
+                && hash_equals($placeholders[$index]['resolved'], $apiKey)) {
+                $apiKeys[$index] = $placeholders[$index]['placeholder'];
+                $used[$index] = true;
+            } else {
+                $unmatched[] = $index;
+            }
+        }
+        // otherwise (e.g. a key before it was removed), use each remaining placeholder only once
+        foreach ($unmatched as $index) {
+            $apiKey = $apiKeys[$index];
+            if (!is_string($apiKey) || $apiKey === '') {
+                continue;
+            }
+            foreach ($placeholders as $position => $entry) {
+                if (!isset($used[$position]) && hash_equals($entry['resolved'], $apiKey)) {
+                    $apiKeys[$index] = $entry['placeholder'];
+                    $used[$position] = true;
+
+                    break;
+                }
+            }
+        }
+
+        $data['security']['apikey'] = $isArray ? $apiKeys : reset($apiKeys);
+
+        return $data;
+    }
+
+    /**
+     * @return array<int, array{placeholder: string, resolved: string}> stored position => placeholder and value
+     */
+    private function getStoredApiKeyEnvPlaceholders(string $name): array
+    {
+        $writeTarget = $this->storageConfig['write_target'] ?? null;
+        if (($writeTarget['type'] ?? null) !== Config\LocationAwareConfigRepository::LOCATION_SYMFONY_CONFIG
+            || !isset($writeTarget['options']['directory'])) {
+            return [];
+        }
+
+        $file = rtrim((string) $writeTarget['options']['directory'], '/\\') . '/' . $name . '.yaml';
+        if (!is_file($file)) {
+            return [];
+        }
+
+        try {
+            $raw = Yaml::parseFile($file);
+        } catch (\Exception $e) {
+            // fail closed: never fall back to writing the resolved secrets
+            throw new \RuntimeException(
+                sprintf('Unable to parse the existing configuration file "%s": %s', $file, $e->getMessage()),
+                0,
+                $e
+            );
+        }
+
+        $configurations = is_array($raw) ? ($raw['pimcore_data_hub']['configurations'] ?? null) : null;
+        if (!is_array($configurations) || !isset($configurations[$name]) || !is_array($configurations[$name])) {
+            // fail closed: never fall back to writing the resolved secrets
+            throw new \RuntimeException(
+                sprintf('Unexpected structure of the existing configuration file "%s".', $file)
+            );
+        }
+        // the container parameter holds the values with all env placeholders (and processors) already resolved
+        $containerConfig = \Pimcore::getContainer()->getParameter('pimcore_data_hub');
+        $resolvedKeys = $containerConfig['configurations'][$name]['security']['apikey'] ?? [];
+        if (!is_array($resolvedKeys)) {
+            $resolvedKeys = [$resolvedKeys];
+        }
+        $resolvedKeys = array_values($resolvedKeys);
+        $hasResolvedKeys = array_filter(
+            $resolvedKeys,
+            static fn ($key): bool => is_string($key) && $key !== ''
+        ) !== [];
+
+        $storedSecurity = $configurations[$name]['security'] ?? null;
+        if ($hasResolvedKeys
+            && (!is_array($storedSecurity) || !array_key_exists('apikey', $storedSecurity))) {
+            // fail closed: the stored file does not declare the API keys the loaded configuration has,
+            // so it cannot tell which of them are placeholders; never fall back to writing the resolved secrets
+            throw new \RuntimeException(
+                sprintf('The existing configuration file "%s" does not declare the API keys.', $file)
+            );
+        }
+
+        $apiKeys = $storedSecurity['apikey'] ?? [];
+        if (!is_array($apiKeys)) {
+            $apiKeys = [$apiKeys];
+        }
+
+        $placeholders = [];
+        foreach (array_values($apiKeys) as $position => $apiKey) {
+            if (!is_string($apiKey) || preg_match('/^%env\([^%()]+\)%$/', $apiKey) !== 1) {
+                continue;
+            }
+            $resolved = $resolvedKeys[$position] ?? null;
+            if (is_string($resolved) && $resolved !== '') {
+                $placeholders[$position] = ['placeholder' => $apiKey, 'resolved' => $resolved];
+            }
+        }
+
+        return $placeholders;
     }
 
     /**
