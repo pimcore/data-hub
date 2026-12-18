@@ -69,7 +69,7 @@ final class RelationsType extends ObjectType
 
                                 $result = [];
                                 foreach ($targets as $target) {
-                                    if (!WorkspaceHelper::isFolderReadAllowed($target)) {
+                                    if (!WorkspaceHelper::checkPermission($target, 'read')) {
                                         continue;
                                     }
 
