@@ -20,6 +20,7 @@ use GraphQL\Type\Definition\ResolveInfo;
 use GraphQL\Type\Definition\Type;
 use Pimcore\Bundle\DataHubBundle\GraphQL\ElementDescriptor;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Service;
+use Pimcore\Bundle\DataHubBundle\WorkspaceHelper;
 use Pimcore\Model\Document\Editable\Relations;
 
 class RelationsType extends ObjectType
@@ -65,7 +66,11 @@ class RelationsType extends ObjectType
                                     $targets = $value->getElements();
                                     if ($targets) {
                                         $result = [];
-                                        foreach ($targets as $target) {
+                                        $readableTargets = array_filter(
+                                            $targets,
+                                            static fn ($target) => WorkspaceHelper::checkPermission($target, 'read')
+                                        );
+                                        foreach ($readableTargets as $target) {
                                             $data = new ElementDescriptor($target);
                                             $graphQlService->extractData($data, $target, $args, $context, $resolveInfo);
                                             $result[] = $data;
