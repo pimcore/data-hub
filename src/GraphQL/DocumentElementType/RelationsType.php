@@ -63,6 +63,12 @@ final class RelationsType extends ObjectType
                             'type' => Type::listOf($anyTargetType),
                             'resolve' => static function ($value = null, $args = [], $context = [], ?ResolveInfo $resolveInfo = null) use ($graphQlService) {
                                 $targets = $value instanceof Relations ? $value->getElements() : null;
+                                if ($targets) {
+                                    $targets = array_filter(
+                                        $targets,
+                                        static fn ($target) => WorkspaceHelper::checkPermission($target, 'read')
+                                    );
+                                }
                                 if (!$targets) {
                                     return null;
                                 }
