@@ -17,6 +17,7 @@ use GraphQL\Type\Definition\ResolveInfo;
 use GraphQL\Type\Definition\Type;
 use Pimcore\Bundle\DataHubBundle\GraphQL\ElementDescriptor;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Service;
+use Pimcore\Bundle\DataHubBundle\WorkspaceHelper;
 use Pimcore\Model\Document\Editable\Pdf;
 
 /**
@@ -63,6 +64,9 @@ final class PdfType extends ObjectType
                                 if ($value instanceof Pdf) {
                                     $pdfAsset = $value->getElement();
                                     if ($pdfAsset) {
+                                        if (!WorkspaceHelper::checkPermission($pdfAsset, 'read')) {
+                                            return null;
+                                        }
                                         $data = new ElementDescriptor($pdfAsset);
                                         $service->extractData($data, $pdfAsset, $args, $context, $resolveInfo);
 
