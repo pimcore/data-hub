@@ -19,17 +19,17 @@ namespace Pimcore\Bundle\DataHubBundle\Tests\GraphQL;
 
 use Codeception\Test\Unit;
 use GraphQL\Type\Definition\ResolveInfo;
+use GraphQL\Type\Definition\Type;
 use Pimcore\Bundle\DataHubBundle\Configuration;
+use Pimcore\Bundle\DataHubBundle\GraphQL\DocumentElementType\RelationType;
 use Pimcore\Bundle\DataHubBundle\GraphQL\DocumentResolver\Hardlink;
 use Pimcore\Bundle\DataHubBundle\GraphQL\ElementDescriptor;
 use Pimcore\Bundle\DataHubBundle\GraphQL\RelationHelper;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Service;
 use Pimcore\Bundle\DataHubBundle\PimcoreDataHubBundle;
-use GraphQL\Type\Definition\Type;
-use Pimcore\Bundle\DataHubBundle\GraphQL\DocumentElementType\RelationType;
 use Pimcore\Cache\RuntimeCache;
-use Pimcore\Model\Document\Editable\Relation;
 use Pimcore\Model\Document;
+use Pimcore\Model\Document\Editable\Relation;
 use ReflectionClass;
 
 class DocumentRelationWorkspaceTest extends Unit
@@ -141,8 +141,7 @@ class DocumentRelationWorkspaceTest extends Unit
     public function testRelationEditableMetadataOfUnreadableTargetIsHidden(string $field): void
     {
         $this->useWorkspace(false);
-        $editable = new Relation();
-        $editable->setDataFromResource(['id' => $this->denied->getId(), 'type' => 'document', 'subtype' => 'page']);
+        $editable = $this->relationEditable($this->denied);
 
         $this->assertNull($this->resolveRelationField($field, $editable));
     }
@@ -153,8 +152,7 @@ class DocumentRelationWorkspaceTest extends Unit
     public function testRelationEditableMetadataOfReadableTargetIsReturned(string $field): void
     {
         $this->useWorkspace(false);
-        $editable = new Relation();
-        $editable->setDataFromResource(['id' => $this->allowed->getId(), 'type' => 'document', 'subtype' => 'page']);
+        $editable = $this->relationEditable($this->allowed);
 
         $this->assertNotNull($this->resolveRelationField($field, $editable));
     }
@@ -162,6 +160,22 @@ class DocumentRelationWorkspaceTest extends Unit
     public static function relationMetadataFields(): array
     {
         return [['id'], ['type'], ['subtype']];
+    }
+
+    /**
+     * The resource payload is a serialized string: Pimcore 11.2 (the lowest supported version) only accepts
+     * that form, while later versions accept both the string and an array.
+     */
+    private function relationEditable(Document $target): Relation
+    {
+        $editable = new Relation();
+        $editable->setDataFromResource(serialize([
+            'id' => $target->getId(),
+            'type' => 'document',
+            'subtype' => 'page',
+        ]));
+
+        return $editable;
     }
 
     private function resolveRelationField(string $field, Relation $editable): mixed
