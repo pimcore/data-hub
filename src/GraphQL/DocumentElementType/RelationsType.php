@@ -66,10 +66,11 @@ class RelationsType extends ObjectType
                                     $targets = $value->getElements();
                                     if ($targets) {
                                         $result = [];
-                                        foreach ($targets as $target) {
-                                            if (!WorkspaceHelper::checkPermission($target, 'read')) {
-                                                continue;
-                                            }
+                                        $readableTargets = array_filter(
+                                            $targets,
+                                            static fn ($target) => WorkspaceHelper::checkPermission($target, 'read')
+                                        );
+                                        foreach ($readableTargets as $target) {
                                             $data = new ElementDescriptor($target);
                                             $graphQlService->extractData($data, $target, $args, $context, $resolveInfo);
                                             $result[] = $data;

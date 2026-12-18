@@ -21,6 +21,7 @@ use Codeception\Test\Unit;
 use GraphQL\Type\Definition\ResolveInfo;
 use GraphQL\Type\Definition\Type;
 use Pimcore\Bundle\DataHubBundle\Configuration;
+use Pimcore\Bundle\DataHubBundle\GraphQL\DocumentElementType\RelationsType;
 use Pimcore\Bundle\DataHubBundle\GraphQL\DocumentElementType\RelationType;
 use Pimcore\Bundle\DataHubBundle\GraphQL\DocumentResolver\Hardlink;
 use Pimcore\Bundle\DataHubBundle\GraphQL\ElementDescriptor;
@@ -30,6 +31,7 @@ use Pimcore\Bundle\DataHubBundle\PimcoreDataHubBundle;
 use Pimcore\Cache\RuntimeCache;
 use Pimcore\Model\Document;
 use Pimcore\Model\Document\Editable\Relation;
+use Pimcore\Model\Document\Editable\Relations;
 use ReflectionClass;
 
 class DocumentRelationWorkspaceTest extends Unit
@@ -135,6 +137,23 @@ class DocumentRelationWorkspaceTest extends Unit
         }
     }
 
+    public function testRelationsEditableOmitsTargetsOutsideWorkspace(): void
+    {
+        $this->useWorkspace(false);
+
+        $result = $this->resolveRelations([$this->denied, $this->allowed, $this->denied]);
+
+        $this->assertCount(1, $result);
+        $this->assertSame($this->allowed->getId(), (int)$result[0]['id']);
+    }
+
+    public function testRelationsEditableReturnsAllTargetsWhenPermissionCheckSkipped(): void
+    {
+        $this->useWorkspace(true);
+
+        $this->assertCount(2, $this->resolveRelations([$this->denied, $this->allowed]));
+    }
+
     /**
      * @dataProvider relationMetadataFields
      */
@@ -176,6 +195,26 @@ class DocumentRelationWorkspaceTest extends Unit
         ]));
 
         return $editable;
+    }
+
+    /**
+     * @param Document[] $targets
+     */
+    private function resolveRelations(array $targets): array
+    {
+        $editable = new Relations();
+        $editable->setDataFromResource(serialize(array_map(
+            static fn (Document $target) => ['id' => $target->getId(), 'type' => 'document', 'subtype' => 'page'],
+            $targets
+        )));
+
+        $service = $this->createMock(Service::class);
+        $service->method('buildGeneralType')->willReturn(Type::string());
+        $property = (new ReflectionClass(RelationsType::class))->getProperty('instance');
+        $property->setValue(null, null);
+        $resolve = RelationsType::getInstance($service)->getField('relations')->resolveFn;
+
+        return $resolve($editable, [], [], $this->info());
     }
 
     private function resolveRelationField(string $field, Relation $editable): mixed
