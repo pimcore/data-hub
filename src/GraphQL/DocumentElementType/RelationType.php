@@ -106,6 +106,9 @@ final class RelationType extends ObjectType
                                         if (!WorkspaceHelper::isFolderReadAllowed($target)) {
                                             return null;
                                         }
+                                        if (!WorkspaceHelper::checkPermission($target, 'read')) {
+                                            return null;
+                                        }
 
                                         $desc = new ElementDescriptor($target);
                                         $graphQlService->extractData($desc, $target, $args, $context, $resolveInfo);

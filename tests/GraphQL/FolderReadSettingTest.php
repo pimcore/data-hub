@@ -193,7 +193,8 @@ class FolderReadSettingTest extends Unit
      */
     public function testRelationEditableOfEnabledFolderTypeIsResolved(string $folderClass, string $setting): void
     {
-        $this->useConfiguration([$setting => true]);
+        // The workspace check is skipped so that only the folder read setting decides; it still applies then.
+        $this->useConfiguration([$setting => true], true);
 
         $editable = $this->relationEditable(new $folderClass());
 
