@@ -201,9 +201,10 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
             $importData['name']
         );
         $configuration->setModificationDate(time());
-        $configuration->setConfiguration($importData['configuration']);
+        $configurationData = is_array($importData['configuration'] ?? null) ? $importData['configuration'] : [];
+        $configuration->setConfiguration($configurationData);
         $this->runApiKeyCheck(
-            static fn () => ApiKeyPlaceholderHelper::assertNoPlaceholders($importData['configuration'] ?? [])
+            static fn () => ApiKeyPlaceholderHelper::assertNoPlaceholders($configurationData)
         );
         $configuration->save();
 
@@ -315,6 +316,7 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
         } catch (InvalidArgumentException $e) {
             throw new ValidationFailedException(
                 message: $e->getMessage(),
+                previous: $e,
                 errorKey: 'data-hub.api-key-validation-failed'
             );
         }
