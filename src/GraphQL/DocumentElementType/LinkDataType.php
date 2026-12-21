@@ -18,6 +18,8 @@ use GraphQL\Type\Definition\Type;
 use Pimcore\Bundle\DataHubBundle\GraphQL\DocumentResolver\Link;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Service;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Traits\ServiceTrait;
+use Pimcore\Bundle\DataHubBundle\WorkspaceHelper;
+use Pimcore\Model\Element\Service as ElementService;
 
 /**
  * @internal
@@ -68,7 +70,12 @@ final class LinkDataType extends ObjectType
                         'type' => Type::string(),
                         'resolve' => static function ($value = null, $args = [], $context = [], ?ResolveInfo $resolveInfo = null) {
                             if ($value instanceof \Pimcore\Model\Document\Editable\Link) {
-                                return $value->getData()['internalType'] ?? null;
+                                $data = $value->getData();
+                                if (self::isHiddenInternalTarget($data)) {
+                                    return null;
+                                }
+
+                                return $data['internalType'] ?? null;
                             }
                         },
                     ],
@@ -76,7 +83,12 @@ final class LinkDataType extends ObjectType
                         'type' => Type::int(),
                         'resolve' => static function ($value = null, $args = [], $context = [], ?ResolveInfo $resolveInfo = null) {
                             if ($value instanceof \Pimcore\Model\Document\Editable\Link) {
-                                return $value->getData()['internalId'] ?? null;
+                                $data = $value->getData();
+                                if (self::isHiddenInternalTarget($data)) {
+                                    return null;
+                                }
+
+                                return $data['internalId'] ?? null;
                             }
                         },
                     ],
@@ -84,7 +96,12 @@ final class LinkDataType extends ObjectType
                         'type' => Type::string(),
                         'resolve' => static function ($value = null, $args = [], $context = [], ?ResolveInfo $resolveInfo = null) {
                             if ($value instanceof \Pimcore\Model\Document\Editable\Link) {
-                                return $value->getData()['path'] ?? null;
+                                $data = $value->getData();
+                                if (self::isHiddenInternalTarget($data)) {
+                                    return null;
+                                }
+
+                                return $data['path'] ?? null;
                             }
                         },
                     ],
@@ -175,5 +192,30 @@ final class LinkDataType extends ObjectType
                 ],
             ];
         parent::__construct($config);
+    }
+
+    /**
+     * Whether the link data points to an existing internal target the current endpoint may not read.
+     *
+     * @throws \Exception
+     */
+    private static function isHiddenInternalTarget(mixed $data): bool
+    {
+        if (!is_array($data) || !($data['internal'] ?? false)) {
+            return false;
+        }
+
+        $type = $data['internalType'] ?? null;
+        $id = $data['internalId'] ?? null;
+        if (!is_string($type) || $type === '' || !is_numeric($id)) {
+            return false;
+        }
+
+        $target = ElementService::getElementById($type, (int) $id);
+        if ($target === null) {
+            return false;
+        }
+
+        return !WorkspaceHelper::checkPermission($target, 'read');
     }
 }
