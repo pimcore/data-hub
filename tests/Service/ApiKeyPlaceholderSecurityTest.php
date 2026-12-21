@@ -25,7 +25,6 @@ use Pimcore\Bundle\StudioBackendBundle\Exception\Api\ValidationFailedException;
 use Pimcore\Config\LocationAwareConfigRepository;
 use ReflectionClass;
 use ReflectionMethod;
-use Throwable;
 
 class ApiKeyPlaceholderSecurityTest extends Unit
 {
@@ -248,21 +247,5 @@ class ApiKeyPlaceholderSecurityTest extends Unit
         $service = (new ReflectionClass(ConfigurationService::class))->newInstanceWithoutConstructor();
 
         return (new ReflectionMethod(ConfigurationService::class, $method))->invoke($service, ...$arguments);
-    }
-
-    private function makeDir(): string
-    {
-        $dir = sys_get_temp_dir() . '/dh_placeholder_' . uniqid();
-        mkdir($dir);
-
-        return $dir;
-    }
-
-    private function storage(string $dir): array
-    {
-        return ['write_target' => [
-            'type' => LocationAwareConfigRepository::LOCATION_SYMFONY_CONFIG,
-            'options' => ['directory' => $dir],
-        ]];
     }
 }
