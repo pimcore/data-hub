@@ -118,7 +118,11 @@ class DocumentRelationWorkspaceTest extends Unit
 
     private function info(): ResolveInfo
     {
-        return (new ReflectionClass(ResolveInfo::class))->newInstanceWithoutConstructor();
+        $info = (new ReflectionClass(ResolveInfo::class))->newInstanceWithoutConstructor();
+        // The field helper reads `fieldNodes`; without the constructor it stays uninitialized.
+        $info->fieldNodes = new \ArrayObject();
+
+        return $info;
     }
 
     /**
