@@ -36,11 +36,13 @@ class EnvApiKeyPreservationTest extends Unit
             mkdir($this->dir, 0777, true);
         }
         $this->file = $this->dir . '/' . self::NAME . '.yaml';
+        putenv('DATAHUB_TEST_API_KEY=' . self::SECRET);
         file_put_contents($this->file, $this->yaml());
     }
 
     protected function _after(): void
     {
+        putenv('DATAHUB_TEST_API_KEY');
         if ($this->file !== '' && file_exists($this->file)) {
             unlink($this->file);
         }
