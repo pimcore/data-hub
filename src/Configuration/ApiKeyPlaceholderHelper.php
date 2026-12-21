@@ -1,5 +1,7 @@
 <?php
 
+declare(strict_types=1);
+
 /**
  * This source file is available under the terms of the
  * Pimcore Open Core License (POCL)
@@ -16,7 +18,6 @@ use Exception;
 use InvalidArgumentException;
 use Pimcore;
 use Pimcore\Config\LocationAwareConfigRepository;
-use RuntimeException;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -28,7 +29,7 @@ use Symfony\Component\Yaml\Yaml;
  */
 final class ApiKeyPlaceholderHelper
 {
-    public const ERROR_FOREIGN_PLACEHOLDER =
+    private const ERROR_FOREIGN_PLACEHOLDER =
         'API key validation failed: environment placeholders can only be set in the configuration file.';
 
     private const PLACEHOLDER_MARKER = '%env(';
@@ -57,10 +58,10 @@ final class ApiKeyPlaceholderHelper
         try {
             $data = Yaml::parseFile($file);
         } catch (Exception $e) {
-            throw new RuntimeException('The API key configuration file could not be read.', 0, $e);
+            throw new ApiKeyConfigurationReadException('The API key configuration file could not be read.', 0, $e);
         }
         if (!is_array($data)) {
-            throw new RuntimeException('The API key configuration file could not be read.');
+            throw new ApiKeyConfigurationReadException('The API key configuration file could not be read.');
         }
 
         $raw = self::normalize($data['pimcore_data_hub']['configurations'][$name]['security']['apikey'] ?? null);
@@ -135,6 +136,8 @@ final class ApiKeyPlaceholderHelper
 
     /**
      * Puts the on-disk placeholders back in place of their resolved values before writing.
+     *
+     * @throws InvalidArgumentException when the lists do not pair and the keys differ from the resolved list
      */
     public static function restore(array $keys, ?array $raw, array $resolved): array
     {
@@ -145,10 +148,20 @@ final class ApiKeyPlaceholderHelper
             return $keys;
         }
 
+        // unpaired lists: never write anything but the unchanged on-disk list
         if (count($raw) !== count($resolved)) {
-            return $keys === $resolved ? $raw : $keys;
+            if ($keys !== $resolved) {
+                throw new InvalidArgumentException(self::ERROR_FOREIGN_PLACEHOLDER);
+            }
+
+            return $raw;
         }
 
+        return self::restorePaired($keys, $raw, $resolved);
+    }
+
+    private static function restorePaired(array $keys, array $raw, array $resolved): array
+    {
         $restored = [];
         foreach ($raw as $index => $entry) {
             if (self::isPlaceholder($entry) && isset($keys[$index])
