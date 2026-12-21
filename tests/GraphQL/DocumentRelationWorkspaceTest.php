@@ -3,30 +3,25 @@
 declare(strict_types=1);
 
 /**
- * Pimcore
- *
- * This source file is available under two different licenses:
- * - GNU General Public License version 3 (GPLv3)
- * - Pimcore Commercial License (PCL)
+ * This source file is available under the terms of the
+ * Pimcore Open Core License (POCL)
  * Full copyright and license information is available in
  * LICENSE.md which is distributed with this source code.
  *
- *  @copyright  Copyright (c) Pimcore GmbH (http://www.pimcore.org)
- *  @license    http://www.pimcore.org/license     GPLv3 and PCL
+ *  @copyright  Copyright (c) Pimcore GmbH (https://www.pimcore.com)
+ *  @license    Pimcore Open Core License (POCL)
  */
 
 namespace Pimcore\Bundle\DataHubBundle\Tests\GraphQL;
 
 use Codeception\Test\Unit;
 use GraphQL\Type\Definition\ResolveInfo;
-use GraphQL\Type\Definition\Type;
 use Pimcore\Bundle\DataHubBundle\Configuration;
 use Pimcore\Bundle\DataHubBundle\GraphQL\DocumentElementType\RelationsType;
 use Pimcore\Bundle\DataHubBundle\GraphQL\DocumentElementType\RelationType;
 use Pimcore\Bundle\DataHubBundle\GraphQL\DocumentResolver\Hardlink;
 use Pimcore\Bundle\DataHubBundle\GraphQL\ElementDescriptor;
 use Pimcore\Bundle\DataHubBundle\GraphQL\RelationHelper;
-use Pimcore\Bundle\DataHubBundle\GraphQL\Service;
 use Pimcore\Bundle\DataHubBundle\PimcoreDataHubBundle;
 use Pimcore\Cache\RuntimeCache;
 use Pimcore\Model\Document;
@@ -36,6 +31,8 @@ use ReflectionClass;
 
 class DocumentRelationWorkspaceTest extends Unit
 {
+    use ServiceStubTrait;
+
     private const CONFIG_NAME = 'relwstest';
 
     private Document\Page $allowed;
@@ -90,7 +87,7 @@ class DocumentRelationWorkspaceTest extends Unit
     public function testRelationOutsideWorkspaceIsNotResolved(): void
     {
         $this->useWorkspace(false);
-        $service = $this->createMock(Service::class);
+        $service = $this->createServiceStub();
 
         $result = RelationHelper::processRelation($this->denied, $service, [], [], $this->info());
 
@@ -100,7 +97,7 @@ class DocumentRelationWorkspaceTest extends Unit
     public function testRelationInsideWorkspaceIsResolved(): void
     {
         $this->useWorkspace(false);
-        $service = $this->createMock(Service::class);
+        $service = $this->createServiceStub();
 
         $result = RelationHelper::processRelation($this->allowed, $service, [], [], $this->info());
 
@@ -111,7 +108,7 @@ class DocumentRelationWorkspaceTest extends Unit
     public function testRelationResolvedWhenPermissionCheckSkipped(): void
     {
         $this->useWorkspace(true);
-        $service = $this->createMock(Service::class);
+        $service = $this->createServiceStub();
 
         $result = RelationHelper::processRelation($this->denied, $service, [], [], $this->info());
 
@@ -129,7 +126,7 @@ class DocumentRelationWorkspaceTest extends Unit
 
         try {
             $resolver = new Hardlink();
-            $resolver->setGraphQLService($this->createMock(Service::class));
+            $resolver->setGraphQLService($this->createServiceStub());
             $result = $resolver->resolveTarget(['id' => $hardlink->getId()], [], [], $this->info());
             $this->assertNull($result);
         } finally {
@@ -208,8 +205,7 @@ class DocumentRelationWorkspaceTest extends Unit
             $targets
         )));
 
-        $service = $this->createMock(Service::class);
-        $service->method('buildGeneralType')->willReturn(Type::string());
+        $service = $this->createServiceStub();
         $property = (new ReflectionClass(RelationsType::class))->getProperty('instance');
         $property->setValue(null, null);
         $resolve = RelationsType::getInstance($service)->getField('relations')->resolveFn;
@@ -219,8 +215,7 @@ class DocumentRelationWorkspaceTest extends Unit
 
     private function resolveRelationField(string $field, Relation $editable): mixed
     {
-        $service = $this->createMock(Service::class);
-        $service->method('buildGeneralType')->willReturn(Type::string());
+        $service = $this->createServiceStub();
         $property = (new ReflectionClass(RelationType::class))->getProperty('instance');
         $property->setValue(null, null);
         $type = RelationType::getInstance($service);
