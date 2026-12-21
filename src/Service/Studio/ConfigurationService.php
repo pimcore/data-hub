@@ -14,9 +14,11 @@ declare(strict_types=1);
 
 namespace Pimcore\Bundle\DataHubBundle\Service\Studio;
 
+use InvalidArgumentException;
 use JsonException;
 use Pimcore\Bundle\DataHubBundle\ConfigEvents;
 use Pimcore\Bundle\DataHubBundle\Configuration;
+use Pimcore\Bundle\DataHubBundle\Configuration\ApiKeyPlaceholderHelper;
 use Pimcore\Bundle\DataHubBundle\Event\AdminEvents;
 use Pimcore\Bundle\DataHubBundle\Event\Config\SpecialEntitiesEvent;
 use Pimcore\Bundle\DataHubBundle\Event\Studio\PreResponse\ConfigurationDetailEvent;
@@ -105,6 +107,7 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
         $configuration = $this->fetchConfiguration($name);
         $config = $this->normalizeConfigurationSchema($configuration->getConfiguration());
         $config = $this->processSpecialEntities($config);
+        $config = ApiKeyPlaceholderHelper::mask($config, ApiKeyPlaceholderHelper::readPlaceholders($name));
 
         $configuration->setConfiguration($config);
 
@@ -178,6 +181,7 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
             $originalConfig->getConfiguration()
         );
 
+        $clonedConfig->getDao()->setApiKeyPlaceholderSource($originalName);
         $clonedConfig->save();
 
         return $name;
@@ -202,6 +206,9 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
         );
         $configuration->setModificationDate(time());
         $configuration->setConfiguration($importData['configuration'] ?? null);
+        $this->runApiKeyCheck(
+            static fn () => ApiKeyPlaceholderHelper::assertNoPlaceholders($importData['configuration'] ?? [])
+        );
         $configuration->save();
 
         return [
@@ -216,6 +223,10 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
         $configuration = $this->fetchConfiguration($name);
 
         $exportData = clone $configuration;
+        $exportData->configuration = ApiKeyPlaceholderHelper::mask(
+            $exportData->configuration ?? [],
+            ApiKeyPlaceholderHelper::readPlaceholders($configuration->getName())
+        );
         $data = json_decode(
             json_encode($exportData, JSON_THROW_ON_ERROR),
             false,
@@ -267,6 +278,15 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
         }
 
         $configuration = $this->configurationDehydrator->dehydrate($configuration);
+        if (isset($configuration['security']['apikey'])) {
+            $configuration['security']['apikey'] = $this->runApiKeyCheck(
+                static fn () => ApiKeyPlaceholderHelper::mapPosted(
+                    ApiKeyPlaceholderHelper::normalize($configuration['security']['apikey']),
+                    ApiKeyPlaceholderHelper::readPlaceholders($name),
+                    ApiKeyPlaceholderHelper::normalize($config->getSecurityConfig()['apikey'] ?? null)
+                )
+            );
+        }
         $this->validateApiKeys($configuration);
         $configuration['general']['modificationDate'] = time();
 
@@ -286,6 +306,21 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
             if (!$configuration->isAllowed($perm)) {
                 $this->denyPermission($perm);
             }
+        }
+    }
+
+    /**
+     * @throws ValidationFailedException
+     */
+    private function runApiKeyCheck(callable $check): mixed
+    {
+        try {
+            return $check();
+        } catch (InvalidArgumentException $e) {
+            throw new ValidationFailedException(
+                message: $e->getMessage(),
+                errorKey: 'data-hub.api-key-validation-failed'
+            );
         }
     }
 
@@ -318,10 +353,7 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
             $trimmedKey = trim($apiKey);
             if (mb_strlen($trimmedKey) < 16) {
                 throw new ValidationFailedException(
-                    message: sprintf(
-                        'API key "%s" does not satisfy the minimum length of 16 characters.',
-                        $trimmedKey
-                    ),
+                    message: 'API key does not satisfy the minimum length of 16 characters.',
                     errorKey: 'data-hub.api-key-validation-failed'
                 );
             }
