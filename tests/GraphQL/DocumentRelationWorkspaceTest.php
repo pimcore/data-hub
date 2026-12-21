@@ -270,6 +270,7 @@ class DocumentRelationWorkspaceTest extends Unit
 
         return $resolve($editable, [], [], $this->info());
     }
+
     public function testRelationFieldOfReadableTargetIsReturned(): void
     {
         $this->useWorkspace(false);
@@ -313,6 +314,7 @@ class DocumentRelationWorkspaceTest extends Unit
     {
         $this->useWorkspace(false);
         $asset = $this->pdfAsset('rel-ws-pdf-allowed');
+
         try {
             $this->allowAsset($asset);
             $result = $this->resolvePdf($asset);
@@ -327,6 +329,7 @@ class DocumentRelationWorkspaceTest extends Unit
     {
         $this->useWorkspace(false);
         $asset = $this->pdfAsset('rel-ws-pdf-denied');
+
         try {
             RuntimeCache::set('datahub_workspace_permissions_' . self::CONFIG_NAME . '_asset', []);
             $this->assertNull($this->resolvePdf($asset));
