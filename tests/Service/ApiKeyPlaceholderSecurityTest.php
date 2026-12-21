@@ -15,7 +15,9 @@ namespace Pimcore\Bundle\DataHubBundle\Tests\Service;
 use Codeception\Test\Unit;
 use InvalidArgumentException;
 use Pimcore\Bundle\DataHubBundle\Configuration;
+use Pimcore\Bundle\DataHubBundle\Configuration\ApiKeyPlaceholderHelper;
 use Pimcore\Bundle\DataHubBundle\Service\ImportService;
+use Pimcore\Config\LocationAwareConfigRepository;
 use Pimcore\Extension\Bundle\PimcoreBundleManager;
 use Symfony\Component\DependencyInjection\ParameterBag\ContainerBagInterface;
 
@@ -51,6 +53,64 @@ class ApiKeyPlaceholderSecurityTest extends Unit
                 $created->delete();
             }
         }
+    }
+
+    public function testReadPlaceholdersFailsClosedOnUnparsableYaml(): void
+    {
+        $dir = $this->makeDir();
+        $name = 'broken';
+        file_put_contents($dir . '/' . $name . '.yaml', "pimcore_data_hub: [unclosed\n  : : {\n\tbad");
+
+        try {
+            $threw = false;
+            $result = null;
+
+            try {
+                $result = ApiKeyPlaceholderHelper::readPlaceholders($name, $this->storage($dir));
+            } catch (\Throwable) {
+                $threw = true;
+            }
+            $this->assertTrue($threw, 'unparsable YAML must not be treated as "no placeholders"');
+            $this->assertNull($result);
+        } finally {
+            unlink($dir . '/' . $name . '.yaml');
+            rmdir($dir);
+        }
+    }
+
+    public function testReadPlaceholdersReturnsRawListAndNullForMissingFile(): void
+    {
+        $dir = $this->makeDir();
+        $file = $dir . '/ok.yaml';
+        file_put_contents($file, "pimcore_data_hub:\n  configurations:\n    ok:\n      security:\n"
+            . "        apikey: ['%env(A)%', 'plainplainplain1234']\n");
+
+        try {
+            $this->assertSame(
+                ['%env(A)%', 'plainplainplain1234'],
+                ApiKeyPlaceholderHelper::readPlaceholders('ok', $this->storage($dir))
+            );
+            $this->assertNull(ApiKeyPlaceholderHelper::readPlaceholders('missing', $this->storage($dir)));
+        } finally {
+            unlink($file);
+            rmdir($dir);
+        }
+    }
+
+    private function makeDir(): string
+    {
+        $dir = sys_get_temp_dir() . '/dh_placeholder_' . uniqid();
+        mkdir($dir);
+
+        return $dir;
+    }
+
+    private function storage(string $dir): array
+    {
+        return ['write_target' => [
+            'type' => LocationAwareConfigRepository::LOCATION_SYMFONY_CONFIG,
+            'options' => ['directory' => $dir],
+        ]];
     }
 
     public function testSaveErrorDoesNotEchoShortApiKey(): void
