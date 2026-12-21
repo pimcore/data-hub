@@ -8,6 +8,14 @@ description: Breaking changes and migration steps per release.
 ## Upgrade to 2026.4.1
 - [GraphQL] Renderlet editable targets outside the endpoint's workspace now resolve to `null`, including the
 renderlet's `id`, `type` and `subtype`.
+- [Configuration] API keys declared as `%env(...)%` placeholders in a configuration's YAML file (in the write target
+directory) are no longer resolved in the Studio configuration detail and in exports; the placeholder is returned
+instead. Saving or cloning such a configuration keeps the placeholder in the YAML file instead of writing the resolved
+key. Request data (Studio update and import) can no longer set an API key containing `%env(`, other than posting back
+the configuration's own placeholders; it is refused with the error `environment placeholders can only be set in the
+configuration file`. Importing an export of a configuration with env-backed API keys is therefore refused for that key:
+replace the placeholder with a key, or set the placeholder in the YAML file. The API key minimum-length error no longer
+contains the key.
 
 ## Upgrade to 2026.4.0
 - [GraphQL] The `domain` argument of `getTranslation` only accepts translation domains registered in
