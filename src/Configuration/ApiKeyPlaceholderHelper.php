@@ -16,6 +16,7 @@ use Exception;
 use InvalidArgumentException;
 use Pimcore;
 use Pimcore\Config\LocationAwareConfigRepository;
+use RuntimeException;
 use Symfony\Component\Yaml\Yaml;
 
 /**
@@ -41,21 +42,25 @@ final class ApiKeyPlaceholderHelper
             return null;
         }
 
-        try {
-            $storageConfig ??= Pimcore::getContainer()->getParameter('pimcore_data_hub')['config_location']['data_hub'];
-            $writeTarget = $storageConfig['write_target'] ?? [];
-            if (($writeTarget['type'] ?? null) !== LocationAwareConfigRepository::LOCATION_SYMFONY_CONFIG) {
-                return null;
-            }
-
-            $file = rtrim((string) ($writeTarget['options']['directory'] ?? ''), '/\\') . '/' . $name . '.yaml';
-            if (!is_file($file)) {
-                return null;
-            }
-
-            $data = Yaml::parseFile($file);
-        } catch (Exception) {
+        $storageConfig ??= Pimcore::getContainer()->getParameter('pimcore_data_hub')['config_location']['data_hub'];
+        $writeTarget = $storageConfig['write_target'] ?? [];
+        if (($writeTarget['type'] ?? null) !== LocationAwareConfigRepository::LOCATION_SYMFONY_CONFIG) {
             return null;
+        }
+
+        $file = rtrim((string) ($writeTarget['options']['directory'] ?? ''), '/\\') . '/' . $name . '.yaml';
+        if (!is_file($file)) {
+            return null;
+        }
+
+        // fail closed: an existing file that cannot be read must not disable the placeholder protection
+        try {
+            $data = Yaml::parseFile($file);
+        } catch (Exception $e) {
+            throw new RuntimeException('The API key configuration file could not be read.', 0, $e);
+        }
+        if (!is_array($data)) {
+            throw new RuntimeException('The API key configuration file could not be read.');
         }
 
         $raw = self::normalize($data['pimcore_data_hub']['configurations'][$name]['security']['apikey'] ?? null);
