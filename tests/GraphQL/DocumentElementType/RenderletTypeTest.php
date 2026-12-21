@@ -15,9 +15,12 @@ declare(strict_types=1);
 namespace Pimcore\Bundle\DataHubBundle\Tests\GraphQL\DocumentElementType;
 
 use Codeception\Test\Unit;
+use Pimcore\Bundle\DataHubBundle\Configuration;
 use Pimcore\Bundle\DataHubBundle\GraphQL\DocumentElementType\RenderletType;
 use Pimcore\Bundle\DataHubBundle\GraphQL\ElementDescriptor;
+use Pimcore\Bundle\DataHubBundle\PimcoreDataHubBundle;
 use Pimcore\Bundle\DataHubBundle\Tests\GraphQL\ServiceStubTrait;
+use Pimcore\Cache\RuntimeCache;
 use Pimcore\Model\Asset;
 use Pimcore\Model\DataObject\AbstractObject;
 use Pimcore\Model\DataObject\Concrete;
@@ -38,10 +41,16 @@ class RenderletTypeTest extends Unit
         $this->originalHideUnpublishedDocuments = Document::doHideUnpublished();
         $this->extractDataCalls = [];
         $this->resetSingleton();
+
+        $configuration = $this->createMock(Configuration::class);
+        $configuration->method('skipPermisssionCheck')->willReturn(true);
+        $configuration->method('getName')->willReturn('renderlet_type_test');
+        RuntimeCache::set(PimcoreDataHubBundle::RUNTIME_CONTEXT_KEY, ['configuration' => $configuration]);
     }
 
     protected function _after(): void
     {
+        RuntimeCache::set(PimcoreDataHubBundle::RUNTIME_CONTEXT_KEY, null);
         AbstractObject::setHideUnpublished($this->originalHideUnpublishedObjects);
         Document::setHideUnpublished($this->originalHideUnpublishedDocuments);
         $this->resetSingleton();
