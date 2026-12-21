@@ -54,17 +54,23 @@ final class RenderletType extends ObjectType
                         ],
                         'id' => [
                             'type' => Type::int(),
-                            'resolve' => self::resolveRenderlet(static fn (Renderlet $r) => $r->getId()),
+                            'resolve' => self::resolveRenderlet(
+                                static fn (Renderlet $r) => self::isTargetReadable($r) ? $r->getId() : null,
+                            ),
                         ],
                         'type' => [
                             'type' => Type::string(),
                             'resolve' => self::resolveRenderlet(
-                                static fn (Renderlet $r) => $r->getData()['type'] ?? null,
+                                static fn (Renderlet $r) => self::isTargetReadable($r)
+                                    ? ($r->getData()['type'] ?? null)
+                                    : null,
                             ),
                         ],
                         'subtype' => [
                             'type' => Type::string(),
-                            'resolve' => self::resolveRenderlet(static fn (Renderlet $r) => $r->getSubtype()),
+                            'resolve' => self::resolveRenderlet(
+                                static fn (Renderlet $r) => self::isTargetReadable($r) ? $r->getSubtype() : null,
+                            ),
                         ],
                         'relation' => [
                             'type' => $anyTargetType,
@@ -96,7 +102,7 @@ final class RenderletType extends ObjectType
                                     return null;
                                 }
 
-                                if (!WorkspaceHelper::isFolderReadAllowed($target)) {
+                                if (!WorkspaceHelper::checkPermission($target, 'read')) {
                                     return null;
                                 }
 
@@ -112,6 +118,23 @@ final class RenderletType extends ObjectType
         }
 
         return self::$instance;
+    }
+
+    /**
+     * Whether the endpoint may read the renderlet's target; a renderlet without a target is readable.
+     *
+     * @throws \Exception
+     */
+    private static function isTargetReadable(Renderlet $r): bool
+    {
+        $r->load();
+
+        $target = $r->getO();
+        if (!$target instanceof Element\ElementInterface) {
+            return true;
+        }
+
+        return WorkspaceHelper::checkPermission($target, 'read');
     }
 
     /**
