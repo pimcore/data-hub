@@ -13,6 +13,7 @@
 namespace Pimcore\Bundle\DataHubBundle\Service;
 
 use Pimcore\Bundle\DataHubBundle\Configuration;
+use Pimcore\Bundle\DataHubBundle\Configuration\ApiKeyEnvPlaceholderHelper;
 
 /**
  * @internal
@@ -23,6 +24,7 @@ final class ExportService
     {
         $configuration = clone $configuration;
         $data = json_decode(json_encode($configuration));
+        ApiKeyEnvPlaceholderHelper::maskExportData((string) $configuration->getName(), $data);
 
         unset(
             $data->configuration->general->modificationDate,

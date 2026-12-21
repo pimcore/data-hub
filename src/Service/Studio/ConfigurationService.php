@@ -17,6 +17,7 @@ namespace Pimcore\Bundle\DataHubBundle\Service\Studio;
 use Exception;
 use Pimcore\Bundle\DataHubBundle\ConfigEvents;
 use Pimcore\Bundle\DataHubBundle\Configuration;
+use Pimcore\Bundle\DataHubBundle\Configuration\ApiKeyEnvPlaceholderHelper;
 use Pimcore\Bundle\DataHubBundle\Event\AdminEvents;
 use Pimcore\Bundle\DataHubBundle\Event\Config\SpecialEntitiesEvent;
 use Pimcore\Bundle\DataHubBundle\Event\Studio\PreResponse\ConfigurationDetailEvent;
@@ -174,6 +175,7 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
             $originalConfig->getConfiguration()
         );
 
+        $clonedConfig->getDao()->setApiKeyPlaceholderSource($originalName);
         $clonedConfig->save();
 
         return $name;
@@ -218,6 +220,7 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
             512,
             JSON_THROW_ON_ERROR
         );
+        ApiKeyEnvPlaceholderHelper::maskExportData((string) $configuration->getName(), $data);
 
         unset(
             $data->configuration->general->modificationDate,
@@ -263,7 +266,8 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
         }
 
         $configuration = $this->configurationDehydrator->dehydrate($configuration);
-        $this->validateApiKeys($configuration);
+        $configuration = ApiKeyEnvPlaceholderHelper::replacePlaceholdersWithResolved($name, $configuration);
+        $this->validateApiKeys($name, $configuration);
         $configuration['general']['modificationDate'] = time();
 
         $config->setConfiguration($configuration);
@@ -288,7 +292,7 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
     /**
      * @throws ValidationFailedException
      */
-    private function validateApiKeys(array $configuration): void
+    private function validateApiKeys(string $name, array $configuration): void
     {
         $isActive = $configuration['general']['active'] ?? false;
         $securityMethod = $configuration['security']['method'] ?? null;
@@ -316,7 +320,7 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
                 throw new ValidationFailedException(
                     message: sprintf(
                         'API key "%s" does not satisfy the minimum length of 16 characters.',
-                        $trimmedKey
+                        ApiKeyEnvPlaceholderHelper::maskApiKey($name, $trimmedKey)
                     ),
                     errorKey: 'data-hub.api-key-validation-failed'
                 );

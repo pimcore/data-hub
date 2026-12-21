@@ -4,6 +4,10 @@
 - [GraphQL] The `domain` argument of `getTranslation` only accepts translation domains registered in
 `pimcore.translations.domains` (with an existing translations table), like `getTranslationListing`. Any other value is
 rejected with the error `Unknown translation domain` instead of resolving to an empty result.
+- [Configuration] API keys declared as `%env(...)%` placeholders in the configuration YAML are no longer sent to the
+browser in clear text: the configuration detail (Studio and classic admin) and the export contain the placeholder
+instead of the resolved value. Saving or cloning a configuration keeps the placeholder in the YAML file. Consequently,
+the GraphQL explorer link of a configuration whose first API key is env-backed contains the placeholder.
 
 ## 2.4.9
 - [GraphQL] Mutations now only act on the element type they were generated for. `update<Class>` / `delete<Class>`

@@ -12,6 +12,7 @@
 
 namespace Pimcore\Bundle\DataHubBundle;
 
+use Pimcore\Bundle\DataHubBundle\Configuration\ApiKeyEnvPlaceholderHelper;
 use Pimcore\Bundle\DataHubBundle\Event\ConfigurationEvents;
 use Pimcore\Model\AbstractModel;
 use Pimcore\Model\User;
@@ -263,7 +264,7 @@ class Configuration extends AbstractModel
 
             foreach ($securityConfig['apikey'] as $apiKey) {
                 if (strlen($apiKey) < 16) {
-                    throw new \Exception('API key ' . $apiKey . ' does not satisfy the minimum length of 16 characters');
+                    throw new \Exception('API key ' . ApiKeyEnvPlaceholderHelper::maskApiKey((string) $this->name, (string) $apiKey) . ' does not satisfy the minimum length of 16 characters');
                 }
             }
         }

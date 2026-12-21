@@ -14,6 +14,7 @@ declare(strict_types=1);
 namespace Pimcore\Bundle\DataHubBundle\Hydrator;
 
 use Pimcore\Bundle\DataHubBundle\Configuration;
+use Pimcore\Bundle\DataHubBundle\Configuration\ApiKeyEnvPlaceholderHelper;
 use Pimcore\Bundle\DataHubBundle\Schema\ConfigurationDetail;
 
 /**
@@ -28,7 +29,11 @@ final readonly class ConfigurationDetailHydrator implements ConfigurationDetailH
     ): ConfigurationDetail {
         return new ConfigurationDetail(
             $configuration->getName(),
-            $configuration->getConfiguration(),
+            // never send resolved %env(...)% API keys to the client
+            ApiKeyEnvPlaceholderHelper::replaceResolvedWithPlaceholders(
+                (string) $configuration->getName(),
+                $configuration->getConfiguration()
+            ),
             // Resolved permissions of the current user for this configuration (matches the schema
             // example), used by the UI to gate editing/deleting. The raw per-user/role permission
             // sets edited in the permissions tab live in getConfiguration()['permissions'].

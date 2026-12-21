@@ -40,6 +40,11 @@ final class Dao extends Model\Dao\PimcoreLocationAwareConfigDao
      */
     private static $_config = null;
 
+    /**
+     * Name of the configuration whose on-disk API key placeholders are kept on save (e.g. the source of a clone).
+     */
+    private ?string $apiKeyPlaceholderSource = null;
+
     public function configure(): void
     {
         $config = \Pimcore::getContainer()->getParameter('pimcore_data_hub');
@@ -69,7 +74,22 @@ final class Dao extends Model\Dao\PimcoreLocationAwareConfigDao
         $this->model->setModificationDate($ts);
 
         $data = $this->model->getObjectVars();
+        if ($this->getWriteTarget() === Config\LocationAwareConfigRepository::LOCATION_SYMFONY_CONFIG) {
+            // keep %env(...)% placeholders from the YAML instead of writing their resolved values
+            $data = ApiKeyEnvPlaceholderHelper::replaceResolvedWithPlaceholders(
+                $this->apiKeyPlaceholderSource ?? $this->model->getName(),
+                $data
+            );
+        }
         $this->saveData($this->model->getName(), $data);
+    }
+
+    /**
+     * Use the on-disk API key placeholders of another configuration on the next save (e.g. when cloning).
+     */
+    public function setApiKeyPlaceholderSource(?string $name): void
+    {
+        $this->apiKeyPlaceholderSource = $name;
     }
 
     /**
