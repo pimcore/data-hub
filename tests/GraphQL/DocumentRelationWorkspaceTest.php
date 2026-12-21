@@ -15,6 +15,7 @@ declare(strict_types=1);
 namespace Pimcore\Bundle\DataHubBundle\Tests\GraphQL;
 
 use Codeception\Test\Unit;
+use Pimcore;
 use GraphQL\Type\Definition\ResolveInfo;
 use Pimcore\Bundle\DataHubBundle\Configuration;
 use Pimcore\Bundle\DataHubBundle\GraphQL\DocumentElementType\LinkDataType;
@@ -24,6 +25,7 @@ use Pimcore\Bundle\DataHubBundle\GraphQL\DocumentElementType\RelationType;
 use Pimcore\Bundle\DataHubBundle\GraphQL\DocumentResolver\Hardlink;
 use Pimcore\Bundle\DataHubBundle\GraphQL\ElementDescriptor;
 use Pimcore\Bundle\DataHubBundle\GraphQL\RelationHelper;
+use Pimcore\Bundle\DataHubBundle\GraphQL\Service;
 use Pimcore\Bundle\DataHubBundle\PimcoreDataHubBundle;
 use Pimcore\Cache\RuntimeCache;
 use Pimcore\Model\Asset;
@@ -117,6 +119,14 @@ class DocumentRelationWorkspaceTest extends Unit
     private function info(): ResolveInfo
     {
         return (new ReflectionClass(ResolveInfo::class))->newInstanceWithoutConstructor();
+    }
+
+    /**
+     * The real GraphQL service: the PDF and link resolvers hydrate the target through it.
+     */
+    private function service(): Service
+    {
+        return Pimcore::getContainer()->get(Service::class);
     }
 
     public function testRelationOutsideWorkspaceIsNotResolved(): void
