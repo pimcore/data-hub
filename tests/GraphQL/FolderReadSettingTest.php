@@ -165,7 +165,8 @@ class FolderReadSettingTest extends Unit
      */
     public function testRelationOfEnabledFolderTypeIsResolved(string $folderClass, string $setting): void
     {
-        $this->useConfiguration([$setting => true]);
+        // The workspace check is skipped so that only the folder read setting decides; it still applies then.
+        $this->useConfiguration([$setting => true], true);
 
         $result = $this->processRelation(new $folderClass());
 
@@ -204,7 +205,8 @@ class FolderReadSettingTest extends Unit
 
     public function testRelationsEditableLeavesOutFoldersOfDisabledTypes(): void
     {
-        $this->useConfiguration([self::OBJECT_FOLDER => false, self::DOCUMENT_FOLDER => true]);
+        // The workspace check is skipped so that only the folder read setting decides; it still applies then.
+        $this->useConfiguration([self::OBJECT_FOLDER => false, self::DOCUMENT_FOLDER => true], true);
 
         $page = new Document\Page();
         $relations = $this->createMock(Relations::class);
