@@ -5,6 +5,10 @@ description: Breaking changes and migration steps per release.
 
 # Upgrade Notes
 
+## Upgrade to 2026.4.1
+- [GraphQL] Renderlet editable targets outside the endpoint's workspace now resolve to `null`, including the
+renderlet's `id`, `type` and `subtype`.
+
 ## Upgrade to 2026.4.0
 - [GraphQL] The `domain` argument of `getTranslation` only accepts translation domains registered in
 `pimcore.translations.domains` (with an existing translations table), like `getTranslationListing`. Any other value is
