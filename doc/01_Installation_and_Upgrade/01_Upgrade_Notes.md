@@ -6,6 +6,14 @@
 rejected with the error `Unknown translation domain` instead of resolving to an empty result.
 - [GraphQL] For internal document links (`document_editableLink_data`) whose target is outside the endpoint's workspace,
 `internalType`, `internalId` and `path` now return `null`, like the already guarded `target` field.
+- [Configuration] API keys declared as `%env(...)%` placeholders in a configuration's YAML file (in the write target
+directory) are no longer resolved in the configuration detail (Studio and classic) and in exports; the placeholder is
+returned instead. Saving or cloning such a configuration keeps the placeholder in the YAML file instead of writing the
+resolved key. Request data (Studio update, classic save, both imports) can no longer set an API key containing `%env(`,
+other than posting back the configuration's own placeholders; it is refused with the error `environment placeholders
+can only be set in the configuration file`. Importing an export of a configuration with env-backed API keys is therefore
+refused for that key: replace the placeholder with a key, or set the placeholder in the YAML file. The API key
+minimum-length error no longer contains the key.
 
 ## 2.4.9
 - [GraphQL] Mutations now only act on the element type they were generated for. `update<Class>` / `delete<Class>`

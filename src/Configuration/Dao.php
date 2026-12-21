@@ -40,11 +40,19 @@ final class Dao extends Model\Dao\PimcoreLocationAwareConfigDao
      */
     private static $_config = null;
 
+    private array $containerConfigurations = [];
+
+    private ?array $storageConfig = null;
+
+    private ?string $apiKeyPlaceholderSource = null;
+
     public function configure(): void
     {
         $config = \Pimcore::getContainer()->getParameter('pimcore_data_hub');
 
         $storageConfig = $config['config_location']['data_hub'];
+        $this->containerConfigurations = $config['configurations'] ?? [];
+        $this->storageConfig = $storageConfig;
         parent::configure([
             'containerConfig' => $config['configurations'] ?? [],
             'settingsStoreScope' => 'pimcore_data_hub',
@@ -68,8 +76,40 @@ final class Dao extends Model\Dao\PimcoreLocationAwareConfigDao
         }
         $this->model->setModificationDate($ts);
 
-        $data = $this->model->getObjectVars();
-        $this->saveData($this->model->getName(), $data);
+        try {
+            $data = $this->restoreApiKeyPlaceholders($this->model->getObjectVars());
+            $this->saveData($this->model->getName(), $data);
+        } finally {
+            $this->apiKeyPlaceholderSource = null;
+        }
+    }
+
+    /**
+     * Name of the configuration whose on-disk API key placeholders the next save() keeps (e.g. a clone's source).
+     *
+     * @internal
+     */
+    public function setApiKeyPlaceholderSource(?string $name): void
+    {
+        $this->apiKeyPlaceholderSource = $name;
+    }
+
+    private function restoreApiKeyPlaceholders(array $data): array
+    {
+        $source = $this->apiKeyPlaceholderSource ?? $this->model->getName();
+        $raw = ApiKeyPlaceholderHelper::readPlaceholders($source, $this->storageConfig);
+        if ($raw === null) {
+            return $data;
+        }
+
+        $value = $data['security']['apikey'] ?? null;
+        $resolved = ApiKeyPlaceholderHelper::normalize(
+            $this->containerConfigurations[$source]['security']['apikey'] ?? null
+        );
+        $keys = ApiKeyPlaceholderHelper::restore(ApiKeyPlaceholderHelper::normalize($value), $raw, $resolved);
+        $data['security']['apikey'] = !is_array($value) && count($keys) === 1 ? $keys[0] : $keys;
+
+        return $data;
     }
 
     /**
