@@ -14,6 +14,7 @@ namespace Pimcore\Bundle\DataHubBundle\Controller;
 
 use Pimcore\Bundle\DataHubBundle\ConfigEvents;
 use Pimcore\Bundle\DataHubBundle\Configuration;
+use Pimcore\Bundle\DataHubBundle\Configuration\ApiKeyPlaceholderHelper;
 use Pimcore\Bundle\DataHubBundle\Event\AdminEvents;
 use Pimcore\Bundle\DataHubBundle\Event\Config\SpecialEntitiesEvent;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Service;
@@ -217,6 +218,7 @@ class ConfigController extends \Pimcore\Controller\UserAwareController
             $this->checkPermissionsHasOneOf(['plugin_datahub_admin', 'plugin_datahub_adapter_' . $originalConfig->getType()]);
 
             $originalConfig->setName($name);
+            $originalConfig->getDao()->setApiKeyPlaceholderSource($originalName);
             $originalConfig->save();
 
             return $this->json(['success' => true, 'name' => $name]);
@@ -243,7 +245,10 @@ class ConfigController extends \Pimcore\Controller\UserAwareController
             throw $this->createAccessDeniedHttpException();
         }
 
-        $config = $configuration->getConfiguration();
+        $config = ApiKeyPlaceholderHelper::mask(
+            $configuration->getConfiguration(),
+            ApiKeyPlaceholderHelper::readPlaceholders($name)
+        );
         $config['schema']['queryEntities'] = array_values($config['schema']['queryEntities'] ?? []);
         $config['schema']['mutationEntities'] = array_values($config['schema']['mutationEntities'] ?? []);
         $config['schema']['specialEntities'] = $config['schema']['specialEntities'] ?? [];
@@ -476,7 +481,11 @@ class ConfigController extends \Pimcore\Controller\UserAwareController
             }
 
             if (isset($dataDecoded['security'])) {
-                $dataDecoded['security']['apikey'] = explode("\n", trim($dataDecoded['security']['apikey'] ?? '', "\n"));
+                $dataDecoded['security']['apikey'] = ApiKeyPlaceholderHelper::mapPosted(
+                    explode("\n", trim($dataDecoded['security']['apikey'] ?? '', "\n")),
+                    ApiKeyPlaceholderHelper::readPlaceholders($name),
+                    ApiKeyPlaceholderHelper::normalize($config->getSecurityConfig()['apikey'] ?? null)
+                );
             }
 
             $config->setConfiguration($dataDecoded);

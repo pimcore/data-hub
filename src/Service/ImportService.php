@@ -13,6 +13,7 @@
 namespace Pimcore\Bundle\DataHubBundle\Service;
 
 use Pimcore\Bundle\DataHubBundle\Configuration;
+use Pimcore\Bundle\DataHubBundle\Configuration\ApiKeyPlaceholderHelper;
 use Pimcore\Extension\Bundle\PimcoreBundleManager;
 use Symfony\Component\DependencyInjection\ParameterBag\ContainerBagInterface;
 
@@ -28,6 +29,7 @@ final class ImportService
     {
         $importData = json_decode($json, true);
         $this->checkValidity($importData);
+        ApiKeyPlaceholderHelper::assertNoPlaceholders($importData['configuration'] ?? []);
 
         $configuration = new Configuration(
             $importData['type'],
