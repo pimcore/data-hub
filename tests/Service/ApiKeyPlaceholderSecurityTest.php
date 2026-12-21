@@ -29,7 +29,6 @@ use Pimcore\Config\LocationAwareConfigRepository;
 use Pimcore\Model\User;
 use ReflectionClass;
 use ReflectionMethod;
-use Throwable;
 
 class ApiKeyPlaceholderSecurityTest extends Unit
 {
