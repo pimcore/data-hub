@@ -50,13 +50,11 @@ final readonly class ConfigurationDehydrator implements ConfigurationDehydratorI
 
     private function dehydrateSpecialEntities(array $configuration): array
     {
-        if (!isset($configuration['schema']['specialEntities']) || !is_array($configuration['schema']['specialEntities'])) {
-            return $configuration;
-        }
-
         $transformedEntities = [];
+        $entities = $configuration['schema']['specialEntities'] ?? null;
 
-        foreach ($configuration['schema']['specialEntities'] as $entity) {
+        // like the class lists above, the section is stored even when nothing sends it
+        foreach (is_array($entities) ? $entities : [] as $entity) {
             if (isset($entity['name'])) {
                 $transformedEntities[$entity['name']] = [
                     'read' => $entity['readAllowed'] ?? false,

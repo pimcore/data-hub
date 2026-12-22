@@ -15,6 +15,13 @@ When deploying configurations following steps are necessary:
 
 - Rebuild workspaces by running `datahub:configuration:rebuild-workspaces`  
 
+When an element used in a workspace is renamed or moved in the target system, the workspace rows in the database follow
+it, but a configuration that is not written there (write target `disabled`, or `symfony-config` outside debug mode)
+keeps the old path. Update the path in the deployed configuration. `datahub:configuration:rebuild-workspaces` names
+every configured path it cannot resolve and does not save a workspace for it. Where a parent
+workspace grants a permission, that grant then applies to the element of the dropped entry, so update outdated paths
+before you rebuild.
+
 
 Either call: 
 ```bash

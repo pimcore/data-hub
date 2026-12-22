@@ -62,6 +62,11 @@ final class RelationType extends ObjectType
                             'type' => Type::int(),
                             'resolve' => static function ($value = null, $args = [], $context = [], ?ResolveInfo $resolveInfo = null) {
                                 if ($value instanceof Relation) {
+                                    $target = $value->getElement();
+                                    if ($target && !WorkspaceHelper::checkPermission($target, 'read')) {
+                                        return null;
+                                    }
+
                                     return $value->getId();
                                 }
                             },
@@ -70,6 +75,11 @@ final class RelationType extends ObjectType
                             'type' => Type::string(),
                             'resolve' => static function ($value = null, $args = [], $context = [], ?ResolveInfo $resolveInfo = null) {
                                 if ($value instanceof Relation) {
+                                    $target = $value->getElement();
+                                    if ($target && !WorkspaceHelper::checkPermission($target, 'read')) {
+                                        return null;
+                                    }
+
                                     return $value->getType();
                                 }
                             },
@@ -78,6 +88,11 @@ final class RelationType extends ObjectType
                             'type' => Type::string(),
                             'resolve' => static function ($value = null, $args = [], $context = [], ?ResolveInfo $resolveInfo = null) {
                                 if ($value instanceof Relation) {
+                                    $target = $value->getElement();
+                                    if ($target && !WorkspaceHelper::checkPermission($target, 'read')) {
+                                        return null;
+                                    }
+
                                     return $value->getSubtype();
                                 }
                             },
@@ -89,6 +104,9 @@ final class RelationType extends ObjectType
                                     $target = $value->getElement();
                                     if ($target) {
                                         if (!WorkspaceHelper::isFolderReadAllowed($target)) {
+                                            return null;
+                                        }
+                                        if (!WorkspaceHelper::checkPermission($target, 'read')) {
                                             return null;
                                         }
 

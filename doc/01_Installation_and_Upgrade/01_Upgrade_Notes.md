@@ -6,15 +6,29 @@ description: Breaking changes and migration steps per release.
 # Upgrade Notes
 
 ## Upgrade to 2027.1.0
+- [Configuration] API keys declared as `%env(...)%` placeholders in a configuration's YAML file (in the write target
+directory) are no longer resolved in the configuration detail and in exports; the placeholder is returned instead.
+Saving or cloning such a configuration keeps the placeholder in the YAML file instead of writing the resolved key.
+Request data (Studio update and import) can no longer set an API key containing `%env(`, other than posting back the
+configuration's own placeholders; it is refused with the error `environment placeholders can only be set in the
+configuration file`. Importing an export of a configuration with env-backed API keys is therefore refused for that key:
+replace the placeholder with a key, or set the placeholder in the YAML file. The API key minimum-length error no longer
+contains the key.
 
 ### GraphQL
 - [Classification Store] Added: the `getClassificationstoreConfiguration` and `getClassificationstoreConfigurationListing` root queries, which publish the store configuration of the stores the endpoint's published classes reach (collections, groups, sub groups, keys, their labels and custom metadata) and are switched on per endpoint by the new `Classification Store Configuration` and `Classification Store Custom Metadata` read settings. Both settings are off by default, so existing endpoints and queries are not affected. See [Classification Store Configuration](../10_GraphQL/04_Query/12_Classification_Store_Configuration.md).
 - [Classification Store] Removed: `csGroup.id` and the `id` of the `csFeature*` types and `csFeatureInterface`, read `identifier` instead.
 
+## Upgrade to 2026.4.1
+- [GraphQL] Renderlet editable targets outside the endpoint's workspace now resolve to `null`, including the
+renderlet's `id`, `type` and `subtype`.
+
 ## Upgrade to 2026.4.0
 - [GraphQL] The `domain` argument of `getTranslation` only accepts translation domains registered in
 `pimcore.translations.domains` (with an existing translations table), like `getTranslationListing`. Any other value is
 rejected with the error `Unknown translation domain` instead of resolving to an empty result.
+- [GraphQL] For internal document links (`document_editableLink_data`) whose target is outside the endpoint's workspace,
+`internalType`, `internalId` and `path` now return `null`, like the already guarded `target` field.
 
 ### Studio
 - A column configuration re-saved through the column editor now stores the field's type where it stored the field's name, and no type at all for a column whose field the class no longer offers. This can change the shape of a published export and require a reindex for the columns affected; configurations that are not re-saved are unchanged.
@@ -29,6 +43,7 @@ rejected with the error `Unknown translation domain` instead of resolving to an 
 - Thumbnails of image editables with a user selected crop are now cropped. For a `document_editableImage` whose crop area was set in the editor, the thumbnail fields (`fullpath`, `data`, `srcset`, `dimensions` and `resolutions` with a `thumbnail` argument) apply that area, the way the frontend does. Without a `thumbnail` argument `fullpath` still returns the original image. Clients that already read the `crop` field and crop the thumbnail themselves must stop doing so, otherwise the crop is applied twice. The `resolutions` of a `srcset` entry now follow the requested `format` argument like the `srcset` urls do (before they were always in the original format).
 - [Classification Store] Added: GraphQL now supports the Classification Store, its qualified values (language, variant, position) can be read and written, and a store field is writable through the mutation.
 - Classification Store keys of the types `numericRange`, `quantityValueRange`, `dateRange`, `table` and `user` are now published in `features` and accepted by the mutation, each as one new member of the `csFeature` union. `password` and `encryptedField` keys stay unpublished and unwritable. This is a purely additive schema change; existing queries are not affected. See [Classification Store](../10_GraphQL/04_Query/11_Query_Samples/08_ClassificationStore.md).
+- `getAssetListing` and the data object listing queries now apply workspaces by whole folder names: a workspace on `/shop` still covers `/shop`, everything below it and the folders above it, but no longer a folder such as `/shop-internal`. Listing results and `totalCount` can change where one folder name starts with another. Endpoints that need such a folder listed have to add a workspace for it.
 
 ### GraphQL: a denying `PermissionEvents::PRE_CHECK` listener is now honoured with the default not allowed policy
 

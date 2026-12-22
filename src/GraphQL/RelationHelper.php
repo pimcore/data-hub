@@ -29,7 +29,7 @@ final class RelationHelper
      */
     public static function processRelation(ElementInterface $relation, Service $graphQlService, $args, $context, ResolveInfo $resolveInfo)
     {
-        if (!WorkspaceHelper::isFolderReadAllowed($relation)) {
+        if (!WorkspaceHelper::isFolderReadAllowed($relation) || !WorkspaceHelper::checkPermission($relation, 'read')) {
             return null;
         }
 
