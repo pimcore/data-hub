@@ -14,7 +14,6 @@ namespace Pimcore\Bundle\DataHubBundle\GraphQL\TypeInterface;
 
 use GraphQL\Type\Definition\InterfaceType;
 use GraphQL\Type\Definition\Type;
-use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreFeatureType\Helper;
 
 /**
  * @internal
@@ -36,10 +35,6 @@ final class CsFeature
                     [
                         'name' => 'csFeatureInterface',
                         'fields' => [
-                            'id' => [
-                                'type' => Type::int(),
-                                'deprecationReason' => Helper::getIdDeprecationReason(),
-                            ],
                             'identifier' => [
                                 'type' => Type::string(),
                             ],

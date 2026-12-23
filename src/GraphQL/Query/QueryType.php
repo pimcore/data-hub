@@ -17,6 +17,10 @@ use GraphQL\Type\Definition\Type;
 use Pimcore\Bundle\DataHubBundle\Configuration;
 use Pimcore\Bundle\DataHubBundle\Event\GraphQL\Model\QueryTypeEvent;
 use Pimcore\Bundle\DataHubBundle\Event\GraphQL\QueryEvents;
+use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration\ClassDefinitionReader;
+use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration\ConfigurationQueryBuilder;
+use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration\ConfigurationResolver;
+use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreConfiguration\StoreLoader;
 use Pimcore\Bundle\DataHubBundle\GraphQL\ClassTypeDefinitions;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Resolver\AssetListing;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Resolver\QueryType as QueryTypeResolver;
@@ -37,6 +41,10 @@ final class QueryType extends ObjectType
 {
     use ServiceTrait;
     use PermissionInfoTrait;
+
+    private const CS_CONFIGURATION = 'classificationstore_configuration';
+
+    private const CS_CUSTOM_METADATA = 'classificationstore_custom_metadata';
 
     /**
      * @var EventDispatcherInterface
@@ -464,6 +472,24 @@ final class QueryType extends ObjectType
         $config['fields']['getTranslationListing'] = $defListing;
     }
 
+    public function buildClassificationstoreConfigurationQueries(array &$config, array $context): void
+    {
+        $entities = $context['configuration']->getSpecialEntities();
+
+        if (!($entities[self::CS_CONFIGURATION]['read'] ?? false)) {
+            return;
+        }
+
+        $builder = new ConfigurationQueryBuilder(
+            new ConfigurationResolver($context['configuration'], new StoreLoader(), new ClassDefinitionReader()),
+            (bool) ($entities[self::CS_CUSTOM_METADATA]['read'] ?? false)
+        );
+
+        foreach ($builder->buildFields() as $name => $field) {
+            $config['fields'][$name] = $field;
+        }
+    }
+
     /**
      * @param array $config
      * @param array $context
@@ -488,6 +514,7 @@ final class QueryType extends ObjectType
         $this->buildDataObjectQueries($config, $context);
         $this->buildAssetListingQueries($config, $context);
         $this->buildTranslationListingQueries($config, $context);
+        $this->buildClassificationstoreConfigurationQueries($config, $context);
         $this->buildFolderQueries('asset', $config, $context);
         $this->buildFolderQueries('document', $config, $context);
         $this->buildFolderQueries('object', $config, $context);

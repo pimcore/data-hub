@@ -14,7 +14,6 @@ namespace Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreType;
 
 use GraphQL\Type\Definition\ObjectType;
 use GraphQL\Type\Definition\Type;
-use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreFeatureType\Helper;
 use Pimcore\Bundle\DataHubBundle\GraphQL\FeatureDescriptor;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Service;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Traits\ServiceTrait;
@@ -59,10 +58,6 @@ final class Group extends ObjectType
         $resolver->setGraphQLService($this->getGraphQlService());
 
         $config['fields'] = [
-            'id' => [
-                'type' => Type::int(),
-                'deprecationReason' => Helper::getIdDeprecationReason(),
-            ],
             'identifier' => [
                 'type' => Type::string(),
                 'resolve' => static function (mixed $value): ?string {
