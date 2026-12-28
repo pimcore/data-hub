@@ -63,8 +63,13 @@ final class QueryType
      * @param bool $omitPermissionCheck
      * @param bool $enforceExposeUnpublished only the root queries enforce it, mutation results never do
      */
-    public function __construct(EventDispatcherInterface $eventDispatcher, $class = null, $configuration = null, $omitPermissionCheck = false, $enforceExposeUnpublished = false)
-    {
+    public function __construct(
+        EventDispatcherInterface $eventDispatcher,
+        $class = null,
+        $configuration = null,
+        $omitPermissionCheck = false,
+        $enforceExposeUnpublished = false
+    ) {
         $this->enforceExposeUnpublished = $enforceExposeUnpublished;
         $this->eventDispatcher = $eventDispatcher;
         $this->class = $class;
@@ -475,7 +480,9 @@ final class QueryType
         // Include unpublished
         if (isset($args['published']) && $args['published'] === false) {
             if ($this->isUnpublishedRestricted($context)) {
-                throw new ClientSafeException('unpublished objects are not exposed, see the exposeUnpublished security setting');
+                throw new ClientSafeException(
+                    'unpublished objects are not exposed, see the exposeUnpublished security setting'
+                );
             }
             $objectList->setUnpublished(true);
         }

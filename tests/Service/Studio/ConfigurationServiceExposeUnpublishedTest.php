@@ -35,6 +35,9 @@ class ConfigurationServiceExposeUnpublishedTest extends Unit
 
         $configuration = new Configuration('graphql', '/1', 'datahub-expose-unpublished-roundtrip');
         $configuration->setConfiguration($stored);
+        // the detail hydrator types the modification date as int, which a stored configuration always
+        // carries and one that was only built in memory does not
+        $configuration->setModificationDate(time());
 
         $detail = (new ConfigurationDetailHydrator())->hydrate($configuration, [], []);
 

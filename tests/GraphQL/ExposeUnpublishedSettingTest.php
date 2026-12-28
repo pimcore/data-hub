@@ -49,13 +49,18 @@ class ExposeUnpublishedSettingTest extends Unit
      */
     public function testSettingIsReadAsABoolean(): void
     {
-        $this->assertSame(false, $this->configuration(['security' => ['exposeUnpublished' => '']])->exposeUnpublished());
-        $this->assertSame(true, $this->configuration(['security' => ['exposeUnpublished' => '1']])->exposeUnpublished());
+        $emptyString = $this->configuration(['security' => ['exposeUnpublished' => '']]);
+        $stringOne = $this->configuration(['security' => ['exposeUnpublished' => '1']]);
+
+        $this->assertSame(false, $emptyString->exposeUnpublished());
+        $this->assertSame(true, $stringOne->exposeUnpublished());
     }
 
     public function testSettingRoundTripsThroughStoredConfiguration(): void
     {
-        $configuration = $this->configuration(['security' => ['exposeUnpublished' => true, 'method' => 'datahub_apikey']]);
+        $configuration = $this->configuration([
+            'security' => ['exposeUnpublished' => true, 'method' => 'datahub_apikey'],
+        ]);
 
         $this->assertTrue($configuration->getConfiguration()['security']['exposeUnpublished']);
     }
@@ -90,8 +95,11 @@ class ExposeUnpublishedSettingTest extends Unit
     /**
      * @dataProvider hiddenProvider
      */
-    public function testUnpublishedElementIsHiddenOnlyWhileSettingIsOff(object $element, bool $expose, bool $hidden): void
-    {
+    public function testUnpublishedElementIsHiddenOnlyWhileSettingIsOff(
+        object $element,
+        bool $expose,
+        bool $hidden
+    ): void {
         $configuration = $this->configuration(['security' => ['exposeUnpublished' => $expose]]);
 
         $this->assertSame($hidden, WorkspaceHelper::isHiddenAsUnpublished($element, $configuration));

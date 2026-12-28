@@ -187,7 +187,13 @@ final class QueryType extends ObjectType
      */
     protected function getResolver($class = null, $configuration = null)
     {
-        $resolver = new QueryTypeResolver($this->eventDispatcher, $class, $configuration, $this->omitPermissionCheck, true);
+        $resolver = new QueryTypeResolver(
+            $this->eventDispatcher,
+            $class,
+            $configuration,
+            $this->omitPermissionCheck,
+            true
+        );
         $resolver->setGraphQlService($this->getGraphQlService());
 
         return $resolver;

@@ -126,7 +126,8 @@ final readonly class GraphQlConfigPolicy implements ConfigProposalPolicyInterfac
     public function withheldReason(): string
     {
         return 'The security settings hold the API keys, the authentication method, the switch '
-            . 'that skips the workspace check and the switch that exposes unpublished elements, and permissions decide who may approve a proposal — '
+            . 'that skips the workspace check and the switch that exposes unpublished elements, '
+            . 'and permissions decide who may approve a proposal — '
             . 'they are changed by a person in the Data Hub editor.';
     }
 
