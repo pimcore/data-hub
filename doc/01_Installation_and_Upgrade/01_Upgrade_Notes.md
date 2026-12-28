@@ -16,6 +16,9 @@ replace the placeholder with a key, or set the placeholder in the YAML file. The
 contains the key.
 
 ### GraphQL
+- [General] Reading an unpublished data object or document is now answered like reading one that does not exist, and
+`published: false` on a data object listing is refused with an error; enable `Expose Unpublished Elements` on the
+endpoint's `Security` tab to restore the previous behavior.
 - [Classification Store] Added: the `getClassificationstoreConfiguration` and `getClassificationstoreConfigurationListing` root queries, which publish the store configuration of the stores the endpoint's published classes reach (collections, groups, sub groups, keys, their labels and custom metadata) and are switched on per endpoint by the new `Classification Store Configuration` and `Classification Store Custom Metadata` read settings. Both settings are off by default, so existing endpoints and queries are not affected. See [Classification Store Configuration](../10_GraphQL/04_Query/12_Classification_Store_Configuration.md).
 - [Classification Store] Removed: `csGroup.id` and the `id` of the `csFeature*` types and `csFeatureInterface`, read `identifier` instead.
 

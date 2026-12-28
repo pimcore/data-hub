@@ -44,8 +44,8 @@ use function time;
  *
  * Refused outright, each for its own reason:
  *
- * - `security` holds the API keys, the authentication method and the switch that skips the
- *   workspace check altogether.
+ * - `security` holds the API keys, the authentication method, the switch that skips the
+ *   workspace check altogether and the switch that exposes unpublished elements.
  * - `permissions` is the ACL the Data Hub reads to decide who may change a configuration, so a
  *   proposal carrying it could propose who may approve the next one.
  * - write access the endpoint does not already grant — create, update or delete on a workspace,
@@ -125,8 +125,8 @@ final readonly class GraphQlConfigPolicy implements ConfigProposalPolicyInterfac
 
     public function withheldReason(): string
     {
-        return 'The security settings hold the API keys, the authentication method and the switch '
-            . 'that skips the workspace check, and permissions decide who may approve a proposal — '
+        return 'The security settings hold the API keys, the authentication method, the switch '
+            . 'that skips the workspace check and the switch that exposes unpublished elements, and permissions decide who may approve a proposal — '
             . 'they are changed by a person in the Data Hub editor.';
     }
 

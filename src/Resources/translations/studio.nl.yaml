@@ -29,6 +29,7 @@ data-hub.security.apikey-description: API-key vereist voor toegang tot de webser
 data-hub.security.generate-apikey: Key genereren
 data-hub.security.skip-permission-check: Toestemmingscontrole overslaan
 data-hub.security.disable-introspection: Introspectie uitschakelen
+data-hub.security.expose-unpublished: Niet-gepubliceerde elementen beschikbaar stellen
 data-hub.security.introspection-description: "Let op: als introspectie is uitgeschakeld, werkt de autocomplete-functie niet."
 data-hub.security.authentication: Authenticatie
 data-hub.workspaces.title: Workspaces

@@ -29,6 +29,7 @@ data-hub.security.apikey-description: API Key kreves for tilgang til webtjeneste
 data-hub.security.generate-apikey: Generer Key
 data-hub.security.skip-permission-check: Hopp over tillatelseskontroll
 data-hub.security.disable-introspection: Deaktiver Introspection
+data-hub.security.expose-unpublished: Eksponer upubliserte elementer
 data-hub.security.introspection-description: 'Vennligst merk: når Introspection er deaktivert, vil autofullføringsfunksjonen ikke fungere.'
 data-hub.security.authentication: Autentisering
 data-hub.workspaces.title: Workspaces

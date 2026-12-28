@@ -118,6 +118,10 @@ class Element
         if ($element) {
             $parent = $element->getParent();
             if ($parent) {
+                if (WorkspaceHelper::isHiddenAsUnpublished($parent, $context['configuration'] ?? null)) {
+                    return null;
+                }
+
                 return $this->extractSingleElement($parent, $args, $context, $resolveInfo);
             }
         }

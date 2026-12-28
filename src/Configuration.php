@@ -203,6 +203,11 @@ class Configuration extends AbstractModel
         return $this->configuration['security']['skipPermissionCheck'] ?? false;
     }
 
+    public function exposeUnpublished(): bool
+    {
+        return (bool) ($this->configuration['security']['exposeUnpublished'] ?? false);
+    }
+
     /**
      * @param string|null $path
      */

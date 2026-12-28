@@ -56,6 +56,10 @@ Check out the [operators section](../08_Operators/README.md) for more informatio
 
 ## Get single Data Object
 
+Unpublished data objects are only returned if the `Expose Unpublished Elements` security setting of the endpoint is
+enabled. If it is disabled, the query answers like it does for an id or fullpath that does not exist, and a listing
+refuses its `published: false` argument with an error and otherwise lists published data objects only.
+
 Base structure for getting single data object: 
 
 ```graphql

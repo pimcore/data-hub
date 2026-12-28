@@ -98,6 +98,13 @@ export const SecurityDefinitionTab = ({ isWriteable = true }: SecurityDefinition
             tooltip={ t('data-hub.security.introspection-description') }
           />
         </Form.Item>
+
+        <Form.Item
+          name={ ['security', 'exposeUnpublished'] }
+          valuePropName="checked"
+        >
+          <Switch labelRight={ t('data-hub.security.expose-unpublished') } />
+        </Form.Item>
       </FormKit.Panel>
 
       <FormKit.Panel

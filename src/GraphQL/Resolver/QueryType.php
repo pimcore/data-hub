@@ -53,12 +53,19 @@ final class QueryType
     protected $configuration;
 
     /**
+     * @var bool
+     */
+    private $enforceExposeUnpublished;
+
+    /**
      * @param ClassDefinition|null $class
      * @param object $configuration
      * @param bool $omitPermissionCheck
+     * @param bool $enforceExposeUnpublished only the root queries enforce it, mutation results never do
      */
-    public function __construct(EventDispatcherInterface $eventDispatcher, $class = null, $configuration = null, $omitPermissionCheck = false)
+    public function __construct(EventDispatcherInterface $eventDispatcher, $class = null, $configuration = null, $omitPermissionCheck = false, $enforceExposeUnpublished = false)
     {
+        $this->enforceExposeUnpublished = $enforceExposeUnpublished;
         $this->eventDispatcher = $eventDispatcher;
         $this->class = $class;
         $this->configuration = $configuration;
@@ -84,6 +91,10 @@ final class QueryType
         $element = $this->getElementByTypeAndIdOrPath($args, $elementType);
 
         if (!$element) {
+            return null;
+        }
+
+        if ($this->isHiddenAsUnpublished($element, $context)) {
             return null;
         }
 
@@ -162,6 +173,10 @@ final class QueryType
         $documentElement = $this->getElementByTypeAndIdOrPath($args, 'document');
 
         if (!$documentElement) {
+            return null;
+        }
+
+        if ($this->isHiddenAsUnpublished($documentElement, $context)) {
             return null;
         }
 
@@ -295,7 +310,7 @@ final class QueryType
 
         $objectList->setObjectTypes([AbstractObject::OBJECT_TYPE_OBJECT, AbstractObject::OBJECT_TYPE_FOLDER, AbstractObject::OBJECT_TYPE_VARIANT]);
         $objectList->setLimit(1);
-        $objectList->setUnpublished(true);
+        $objectList->setUnpublished(!$this->isUnpublishedRestricted($context));
         $objectList = $objectList->load();
         if (!$objectList) {
             $errorMessage = $this->createArgumentErrorMessage($isFullpathSet, $isIdSet, $args);
@@ -303,6 +318,15 @@ final class QueryType
             throw new ClientSafeException($errorMessage);
         }
         $object = $objectList[0];
+
+        // setUnpublished() above is only a query optimisation: core turns it into `published = 1`
+        // while the ambient DataObject::doHideUnpublished() is true, which this bundle neither sets
+        // nor can rely on, so the gate is applied to the loaded element as well
+        if ($this->isHiddenAsUnpublished($object, $context)) {
+            $errorMessage = $this->createArgumentErrorMessage($isFullpathSet, $isIdSet, $args);
+
+            throw new ClientSafeException($errorMessage);
+        }
 
         if (!$this->omitPermissionCheck) {
             if (!WorkspaceHelper::checkPermission($object, 'read')) {
@@ -450,7 +474,16 @@ final class QueryType
 
         // Include unpublished
         if (isset($args['published']) && $args['published'] === false) {
+            if ($this->isUnpublishedRestricted($context)) {
+                throw new ClientSafeException('unpublished objects are not exposed, see the exposeUnpublished security setting');
+            }
             $objectList->setUnpublished(true);
+        }
+
+        if ($this->isUnpublishedRestricted($context)) {
+            // the same gate as the single getter: core only adds this condition while the ambient
+            // DataObject::doHideUnpublished() is true, and nothing in the bundle sets it
+            $conditionParts[] = '(' . $db->quoteIdentifier($tableName) . '.published = 1)';
         }
 
         $configuration = $context['configuration'];
@@ -509,6 +542,17 @@ final class QueryType
     public function resolveListingTotalCount($value = null, $args = [], $context = [], ?ResolveInfo $resolveInfo = null)
     {
         return $value['totalCount']();
+    }
+
+    private function isUnpublishedRestricted(array $context): bool
+    {
+        return $this->enforceExposeUnpublished && !$context['configuration']->exposeUnpublished();
+    }
+
+    private function isHiddenAsUnpublished($element, array $context): bool
+    {
+        return $this->enforceExposeUnpublished
+            && WorkspaceHelper::isHiddenAsUnpublished($element, $context['configuration']);
     }
 
     /**

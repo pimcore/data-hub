@@ -29,6 +29,7 @@ data-hub.security.apikey-description: API Key krävs för åtkomst till webbtjä
 data-hub.security.generate-apikey: Generera Key
 data-hub.security.skip-permission-check: Hoppa över behörighetskontroll
 data-hub.security.disable-introspection: Inaktivera Introspection
+data-hub.security.expose-unpublished: Exponera ej publicerade element
 data-hub.security.introspection-description: 'Observera: när Introspection är inaktiverad fungerar inte autokompletteringsfunktionen.'
 data-hub.security.authentication: Autentisering
 data-hub.workspaces.title: Workspaces

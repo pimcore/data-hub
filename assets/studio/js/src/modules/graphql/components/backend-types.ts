@@ -58,6 +58,7 @@ export interface BackendConfiguration {
     apikey: string | string[]
     skipPermissionCheck: boolean
     disableIntrospection: boolean
+    exposeUnpublished: boolean
     [key: string]: any
   }
   workspaces?: {
