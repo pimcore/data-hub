@@ -203,9 +203,16 @@ class Configuration extends AbstractModel
         return $this->configuration['security']['skipPermissionCheck'] ?? false;
     }
 
+    /**
+     * The `security` section is stored as it is posted and is validated only as being an array, so this
+     * key can hold any JSON value: a truthiness cast would read the string "false" as on. Only a value
+     * that unambiguously means true opens the gate, anything else leaves it closed.
+     */
     public function exposeUnpublished(): bool
     {
-        return (bool) ($this->configuration['security']['exposeUnpublished'] ?? false);
+        $value = $this->configuration['security']['exposeUnpublished'] ?? false;
+
+        return filter_var($value, FILTER_VALIDATE_BOOL, FILTER_NULL_ON_FAILURE) === true;
     }
 
     /**

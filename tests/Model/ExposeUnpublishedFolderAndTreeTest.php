@@ -198,6 +198,18 @@ class ExposeUnpublishedFolderAndTreeTest extends ExposeUnpublishedTestCase
     }
 
     /**
+     * The control for the two cases above: an object parent is answered for at all, so the null they
+     * expect with the setting off is this gate and not the object tree union leaving the type out.
+     */
+    public function testParentReturnsAPublishedObjectParentWhileTheSettingIsOff(): void
+    {
+        $parent = $this->object(true);
+        $child = $this->object(true, $parent->getId());
+
+        $this->assertSame($parent->getId(), $this->parentOf($child, $this->useConfiguration(false))['id'] ?? null);
+    }
+
+    /**
      * The setting reaches `parent` only: core's getChildren() and getSiblings() leave unpublished
      * elements out on their own, and have to keep doing so with the setting in either position.
      *

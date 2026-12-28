@@ -182,7 +182,11 @@ abstract class ExposeUnpublishedTestCase extends Unit
         $configuration = new Configuration('graphql', '/1', self::CLIENT_NAME);
         $configuration->setConfiguration([
             'schema' => [
-                'queryEntities' => [],
+                // the class has to be a query entity of the endpoint: the object tree union answers from
+                // ClassTypeDefinitions::getAll(true), which keeps only the built types the endpoint lists
+                // here, and Element::extractSingleElement() returns null for an element whose type is not
+                // in that union — so `parent` would answer null for every object, setting or no setting
+                'queryEntities' => [self::CLASS_NAME => ['id' => self::CLASS_NAME]],
                 'specialEntities' => [
                     'document' => ['read' => true],
                     'document_folder' => ['read' => true],

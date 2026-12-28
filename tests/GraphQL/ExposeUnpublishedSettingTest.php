@@ -45,15 +45,38 @@ class ExposeUnpublishedSettingTest extends Unit
 
     /**
      * The `security` section is stored as given and validated only as being an array, so the getter
-     * casts and every caller of it gets a boolean rather than whatever the key holds.
+     * parses the stored value and every caller of it gets a boolean rather than whatever the key holds.
+     * A truthy-cast read would turn the string `"false"` — which a JSON payload to the Studio update
+     * path can store — into an open gate, so anything that is not an unambiguous true reads as false.
+     *
+     * @dataProvider storedValues
      */
-    public function testSettingIsReadAsABoolean(): void
+    public function testSettingIsReadAsABoolean(mixed $stored, bool $expected): void
     {
-        $emptyString = $this->configuration(['security' => ['exposeUnpublished' => '']]);
-        $stringOne = $this->configuration(['security' => ['exposeUnpublished' => '1']]);
+        $configuration = $this->configuration(['security' => ['exposeUnpublished' => $stored]]);
 
-        $this->assertSame(false, $emptyString->exposeUnpublished());
-        $this->assertSame(true, $stringOne->exposeUnpublished());
+        $this->assertSame($expected, $configuration->exposeUnpublished());
+    }
+
+    /**
+     * @return array<string, array{0: mixed, 1: bool}>
+     */
+    public static function storedValues(): array
+    {
+        return [
+            'boolean true' => [true, true],
+            'boolean false' => [false, false],
+            'the string false' => ['false', false],
+            'the string true' => ['true', true],
+            'the string 0' => ['0', false],
+            'the string 1' => ['1', true],
+            'the empty string' => ['', false],
+            'integer 0' => [0, false],
+            'integer 1' => [1, true],
+            'an integer that is neither' => [2, false],
+            'null' => [null, false],
+            'an array' => [['exposeUnpublished' => true], false],
+        ];
     }
 
     public function testSettingRoundTripsThroughStoredConfiguration(): void

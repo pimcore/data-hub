@@ -27,6 +27,7 @@ use Pimcore\Model\DataObject\AbstractObject;
 use Pimcore\Model\DataObject\ClassDefinition;
 use Pimcore\Model\DataObject\Listing;
 use Pimcore\Model\DataObject\Service;
+use Pimcore\Model\Element\ElementInterface;
 use Pimcore\Model\Translation;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\EventDispatcher\GenericEvent;
@@ -52,10 +53,7 @@ final class QueryType
      */
     protected $configuration;
 
-    /**
-     * @var bool
-     */
-    private $enforceExposeUnpublished;
+    private bool $enforceExposeUnpublished;
 
     /**
      * @param ClassDefinition|null $class
@@ -68,7 +66,7 @@ final class QueryType
         $class = null,
         $configuration = null,
         $omitPermissionCheck = false,
-        $enforceExposeUnpublished = false
+        bool $enforceExposeUnpublished = false
     ) {
         $this->enforceExposeUnpublished = $enforceExposeUnpublished;
         $this->eventDispatcher = $eventDispatcher;
@@ -556,7 +554,7 @@ final class QueryType
         return $this->enforceExposeUnpublished && !$context['configuration']->exposeUnpublished();
     }
 
-    private function isHiddenAsUnpublished($element, array $context): bool
+    private function isHiddenAsUnpublished(?ElementInterface $element, array $context): bool
     {
         return $this->enforceExposeUnpublished
             && WorkspaceHelper::isHiddenAsUnpublished($element, $context['configuration']);
