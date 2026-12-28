@@ -59,6 +59,7 @@ class GraphQlConfigPolicyTest extends Unit
         );
         $this->assertStringContainsString('API keys', $policy->withheldReason());
         $this->assertStringContainsString('Data Hub editor', $policy->withheldReason());
+        $this->assertStringContainsString('exposes unpublished elements', $policy->withheldReason());
     }
 
     public function testSecurityAndPermissionsAreRefusedAndWithheld(): void

@@ -22,6 +22,7 @@ export interface GraphQLFormValues {
     apikey: string
     skipPermissionCheck: boolean
     disableIntrospection: boolean
+    exposeUnpublished: boolean
   }
   workspaces: {
     documents: Workspace[]

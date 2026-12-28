@@ -204,7 +204,8 @@ export function transformFormToBackend (
       method: formValues.security?.method,
       apikey: transformApiKeyToBackend(formValues.security?.apikey),
       skipPermissionCheck: formValues.security?.skipPermissionCheck ?? false,
-      disableIntrospection: formValues.security?.disableIntrospection ?? false
+      disableIntrospection: formValues.security?.disableIntrospection ?? false,
+      exposeUnpublished: formValues.security?.exposeUnpublished ?? false
     },
     workspaces: transformWorkspacesToBackend(formValues.workspaces),
     permissions: transformPermissionsToBackend(formValues.permissions),
@@ -230,7 +231,8 @@ export function transformBackendToForm (
       method: backendConfig.security?.method ?? 'datahub_apikey',
       apikey: transformApiKeyFromBackend(backendConfig.security?.apikey),
       skipPermissionCheck: backendConfig.security?.skipPermissionCheck ?? false,
-      disableIntrospection: backendConfig.security?.disableIntrospection ?? false
+      disableIntrospection: backendConfig.security?.disableIntrospection ?? false,
+      exposeUnpublished: backendConfig.security?.exposeUnpublished ?? false
     },
     workspaces: transformWorkspacesFromBackend(backendConfig.workspaces),
     permissions: transformPermissionsFromBackend(backendConfig.permissions),

@@ -82,3 +82,10 @@ the setting is enabled.
 If the setting is disabled, a folder of that type resolves to `null` (or is left out of a list of elements), the same as
 an element that the workspaces do not allow to read. This does not depend on the workspaces and is also true if the
 permission check of the endpoint is skipped.
+
+Independently of that, a folder getter resolves to `null` for an unpublished element it reaches, and so does the
+`parent` field, unless the `Expose Unpublished Elements` security setting of the endpoint is enabled. This applies to
+`getDocumentFolder`, because a document folder can itself be unpublished, and to `getObjectFolder`, because neither
+getter restricts the type of the element its `id` or `fullpath` addresses: `getObjectFolder` therefore answers `null`
+for an unpublished data object addressed through it. `getAssetFolder` is unaffected by that setting, because an asset
+has no published state.

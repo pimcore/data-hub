@@ -29,6 +29,7 @@ data-hub.security.apikey-description: 'API Key requis pour l''accès au service 
 data-hub.security.generate-apikey: Générer un Key
 data-hub.security.skip-permission-check: Ignorer la vérification des permissions
 data-hub.security.disable-introspection: 'Désactiver l''Introspection'
+data-hub.security.expose-unpublished: 'Exposer les éléments non publiés'
 data-hub.security.introspection-description: 'Veuillez noter : lorsque l''Introspection est désactivée, la fonctionnalité d''autocomplétion ne fonctionnera pas.'
 data-hub.security.authentication: Authentification
 data-hub.workspaces.title: Workspaces

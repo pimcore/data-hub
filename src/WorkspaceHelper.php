@@ -315,6 +315,22 @@ final class WorkspaceHelper
     }
 
     /**
+     * An unpublished object or document is hidden unless the endpoint exposes unpublished elements.
+     */
+    public static function isHiddenAsUnpublished(?ElementInterface $element, ?Configuration $configuration): bool
+    {
+        if (!$element instanceof DataObject\Concrete && !$element instanceof Document) {
+            return false;
+        }
+
+        if ($configuration !== null && $configuration->exposeUnpublished()) {
+            return false;
+        }
+
+        return !$element->isPublished();
+    }
+
+    /**
      * @param ElementInterface|OwnerAwareFieldInterface|null $element
      * @param string $type
      *

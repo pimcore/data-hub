@@ -33,6 +33,9 @@
 
 ## Document Query Samples
 
+An unpublished document resolves to `null` unless the `Expose Unpublished Elements` security setting of the endpoint is
+enabled.
+
 ### Fetch Document Page and Get Date Editable
 
 ```graphql
