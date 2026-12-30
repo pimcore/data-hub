@@ -137,11 +137,17 @@ final class DataChangeListener implements EventSubscriberInterface
             return;
         }
 
+        // every configuration is handled on its own, so one failing configuration does not stop the others
+        $errors = [];
+        $firstError = null;
         foreach ($configList as $configurationEntity) {
             try {
                 $entity = WorkspaceHelper::modifyWorkspaceRowByType($configurationEntity, $dataType, $modificationType, $searchValue, $replaceValue);
             } catch (\Throwable $e) {
-                throw new ValidationException(sprintf('Could not modify workspace row: %s', $e->getMessage()), 0, $e);
+                $errors[] = sprintf('Could not modify workspace row: %s', $e->getMessage());
+                $firstError ??= $e;
+
+                continue;
             }
 
             if (!$entity instanceof Configuration) {
@@ -151,8 +157,13 @@ final class DataChangeListener implements EventSubscriberInterface
             try {
                 $entity->save();
             } catch (\Throwable $e) {
-                throw new ValidationException(sprintf('Could not save configuration: %s', $e->getMessage()), 0, $e);
+                $errors[] = sprintf('Could not save configuration: %s', $e->getMessage());
+                $firstError ??= $e;
             }
+        }
+
+        if ($errors !== []) {
+            throw new ValidationException(implode("\n", $errors), 0, $firstError);
         }
     }
 }

@@ -37,7 +37,11 @@ final class ImportService
             $importData['name']
         );
         $configuration->setModificationDate(time());
-        $configuration->setConfiguration($importData['configuration']);
+        $configurationData = $importData['configuration'];
+        if (is_array($configurationData) && is_array($configurationData['general'] ?? null)) {
+            $configurationData['general']['name'] = $importData['name'];
+        }
+        $configuration->setConfiguration($configurationData);
         $configuration->save();
 
         return $configuration;
@@ -52,6 +56,10 @@ final class ImportService
             !array_key_exists('path', $configuration) ||
             !array_key_exists('name', $configuration)) {
             throw new \Exception('Required configuration keys ("type", "path" or "name") not found!');
+        }
+
+        if (!is_string($configuration['name']) || !Configuration::isValidName($configuration['name'])) {
+            throw new \Exception('Invalid configuration name: only letters, digits, "_" and "-" are allowed.');
         }
 
         if (!$this->isBundleInstalled($configuration['type'])) {

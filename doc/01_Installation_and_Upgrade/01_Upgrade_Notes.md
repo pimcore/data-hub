@@ -25,6 +25,12 @@ configuration and match nothing. GraphQL configurations still drop them. Workspa
 before the update cannot be restored automatically: check the workspaces of these configurations and restore them by
 hand. Renaming or moving a folder now only rewrites the workspace entry of that folder and the entries below it (leading
 path prefix on a folder boundary); entries that only contain the path elsewhere are no longer changed.
+- [Configuration] The name of a new configuration (add, clone and import, in Studio and in the classic admin UI) may
+only contain letters, digits, `_` and `-`. Other names are refused (HTTP 422 in Studio, `success: false` in the classic
+admin UI). Existing configurations with other names keep loading and saving, but a configuration whose name contains
+`/`, `\` or `..` can no longer be saved: rename it or remove it from the configuration storage by hand. When syncing
+workspace paths after an element rename, move or delete fails for one configuration, the other configurations are still
+updated. The classic clone and import actions now refuse to run when configurations are not writeable.
 
 ## 2.4.9
 - [GraphQL] Mutations now only act on the element type they were generated for. `update<Class>` / `delete<Class>`
