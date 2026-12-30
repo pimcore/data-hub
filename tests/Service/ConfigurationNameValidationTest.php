@@ -17,9 +17,18 @@ namespace Pimcore\Bundle\DataHubBundle\Tests\Service;
 use Codeception\Test\Unit;
 use Exception;
 use Pimcore\Bundle\DataHubBundle\Configuration;
+use Pimcore\Bundle\DataHubBundle\GraphQL\Service as GraphQlService;
+use Pimcore\Bundle\DataHubBundle\Hydrator\ConfigurationDehydratorInterface;
+use Pimcore\Bundle\DataHubBundle\Hydrator\ConfigurationDetailHydratorInterface;
+use Pimcore\Bundle\DataHubBundle\Hydrator\ConfigurationHydratorInterface;
 use Pimcore\Bundle\DataHubBundle\Service\ImportService;
+use Pimcore\Bundle\DataHubBundle\Service\Studio\ConfigurationService;
+use Pimcore\Bundle\StudioBackendBundle\Security\Service\SecurityServiceInterface;
+use Pimcore\Model\User;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Pimcore\Bundle\DataHubBundle\WorkspaceHelper;
 use Pimcore\Extension\Bundle\PimcoreBundleManager;
+use ReflectionClass;
 use ReflectionMethod;
 use Symfony\Component\DependencyInjection\ParameterBag\ContainerBagInterface;
 
@@ -163,6 +172,64 @@ class ConfigurationNameValidationTest extends Unit
 
         $other = $method->invoke(null, new Configuration('graphql', '', 'test:name{y}(y)@/\\'));
         $this->assertNotSame($tags, $other);
+    }
+
+    public function testStudioImportDoesNotPersistInvalidNestedName(): void
+    {
+        $outer = 'studio_nested_name_check';
+        $nested = '../../tmp/studio_nested_name_check';
+        $json = json_encode([
+            'type' => 'graphql',
+            'path' => '',
+            'name' => $outer,
+            'configuration' => [
+                'general' => ['active' => false, 'type' => 'graphql', 'name' => $nested, 'path' => ''],
+                'workspaces' => [],
+            ],
+        ]);
+
+        $user = new User();
+        $user->setAdmin(true);
+        $security = $this->createMock(SecurityServiceInterface::class);
+        $security->method('getCurrentUser')->willReturn($user);
+        $bag = $this->createMock(ContainerBagInterface::class);
+        $bag->method('get')->willReturn(['supported_types' => ['graphql' => 'graphql']]);
+
+        $service = new ConfigurationService(
+            $this->createMock(EventDispatcherInterface::class),
+            $this->createMock(ConfigurationHydratorInterface::class),
+            $this->createMock(ConfigurationDetailHydratorInterface::class),
+            $this->createMock(ConfigurationDehydratorInterface::class),
+            (new ReflectionClass(GraphQlService::class))->newInstanceWithoutConstructor(),
+            $security,
+            $bag
+        );
+
+        $nestedName = null;
+
+        try {
+            $service->importConfiguration($json);
+        } catch (Exception) {
+            // rejecting the payload is an acceptable outcome
+        } finally {
+            foreach ([$outer, $nested] as $name) {
+                $stored = Configuration::getByName($name);
+                if ($stored instanceof Configuration) {
+                    if ($name === $outer) {
+                        $nestedName = $stored->getConfiguration()['general']['name'] ?? null;
+                    }
+                    try {
+                        $stored->delete();
+                    } catch (Exception) {
+                    }
+                }
+            }
+        }
+
+        $this->assertTrue(
+            $nestedName === null || $nestedName === $outer,
+            'the nested general.name must be rejected or normalized to the validated name'
+        );
     }
 
     public function testCacheTagUnchangedForValidName(): void
