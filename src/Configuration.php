@@ -282,7 +282,10 @@ class Configuration extends AbstractModel
             }
         }
 
-        $this->configuration['workspaces'] = WorkspaceHelper::cleanupWorkspaces($this->configuration['workspaces']);
+        $this->configuration['workspaces'] = WorkspaceHelper::cleanupWorkspaces(
+            $this->configuration['workspaces'],
+            configurationType: $this->getType()
+        );
 
         // we need to recheck
         $this->getDao()->save();
