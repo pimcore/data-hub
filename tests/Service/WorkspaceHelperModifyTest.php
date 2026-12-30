@@ -87,4 +87,21 @@ class WorkspaceHelperModifyTest extends Unit
         );
         $this->assertSame(['/keep'], $this->paths($c));
     }
+
+    public function testCleanupKeepsUnresolvedEntriesForNonGraphql(): void
+    {
+        $ws = ['object' => [['cpath' => '/does/not/exist-ws-test', 'read' => true]]];
+
+        foreach (['webhook', 'fileExport'] as $type) {
+            $this->assertSame($ws, WorkspaceHelper::cleanupWorkspaces($ws, $type));
+        }
+    }
+
+    public function testCleanupRemovesUnresolvedEntriesForGraphql(): void
+    {
+        $ws = ['object' => [['cpath' => '/does/not/exist-ws-test', 'read' => true]]];
+
+        $this->assertSame(['object' => []], WorkspaceHelper::cleanupWorkspaces($ws, 'graphql'));
+        $this->assertSame(['object' => []], WorkspaceHelper::cleanupWorkspaces($ws, null));
+    }
 }
