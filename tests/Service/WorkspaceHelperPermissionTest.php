@@ -121,6 +121,13 @@ class WorkspaceHelperPermissionTest extends Unit
         $this->assertFalse($this->isAllowed($parent, 'delete'));
     }
 
+    public function testParentThatIsNotAFolderIsNotReadable(): void
+    {
+        $this->workspaces([12 => ['/pub/a.txt/open', ['read']]]);
+
+        $this->assertFalse($this->isAllowed($this->element(11, '/pub/a.txt'), 'read'));
+    }
+
     public function testParentFolderIsComparedByWholeFolderNames(): void
     {
         $this->workspaces([12 => ['/pub-archive/open', ['read']]]);
@@ -186,6 +193,7 @@ class WorkspaceHelperPermissionTest extends Unit
         $element->method('getId')->willReturn($id);
         $element->method('getParent')->willReturn($parent);
         $element->method('getRealFullPath')->willReturn($path);
+        $element->method('getType')->willReturn(str_contains(basename($path), '.') ? 'text' : 'folder');
 
         return $element;
     }
