@@ -23,14 +23,14 @@ use Pimcore\Bundle\DataHubBundle\Hydrator\ConfigurationDetailHydratorInterface;
 use Pimcore\Bundle\DataHubBundle\Hydrator\ConfigurationHydratorInterface;
 use Pimcore\Bundle\DataHubBundle\Service\ImportService;
 use Pimcore\Bundle\DataHubBundle\Service\Studio\ConfigurationService;
-use Pimcore\Bundle\StudioBackendBundle\Security\Service\SecurityServiceInterface;
-use Pimcore\Model\User;
-use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Pimcore\Bundle\DataHubBundle\WorkspaceHelper;
+use Pimcore\Bundle\StudioBackendBundle\Security\Service\SecurityServiceInterface;
 use Pimcore\Extension\Bundle\PimcoreBundleManager;
+use Pimcore\Model\User;
 use ReflectionClass;
 use ReflectionMethod;
 use Symfony\Component\DependencyInjection\ParameterBag\ContainerBagInterface;
+use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 
 class ConfigurationNameValidationTest extends Unit
 {
@@ -111,6 +111,7 @@ class ConfigurationNameValidationTest extends Unit
             $stored = Configuration::getByName($outer);
             if ($stored instanceof Configuration) {
                 $nestedName = $stored->getConfiguration()['general']['name'] ?? null;
+
                 try {
                     $stored->delete();
                 } catch (Exception) {
@@ -218,6 +219,7 @@ class ConfigurationNameValidationTest extends Unit
                     if ($name === $outer) {
                         $nestedName = $stored->getConfiguration()['general']['name'] ?? null;
                     }
+
                     try {
                         $stored->delete();
                     } catch (Exception) {
