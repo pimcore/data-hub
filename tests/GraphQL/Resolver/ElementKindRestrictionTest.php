@@ -178,7 +178,13 @@ class ElementKindRestrictionTest extends Unit
 
     public function testTreeFieldsKeepFolderWhenReadDisabled(): void
     {
-        $this->useConfiguration(['asset' => false, 'asset_listing' => false, 'document' => false]);
+        // on this line a document folder in a tree field also needs the Document Folder read setting
+        $this->useConfiguration([
+            'asset' => false,
+            'asset_listing' => false,
+            'document' => false,
+            'document_folder' => true,
+        ]);
         $folder = new Document\Folder();
         $folder->setKey('kind-treefolder-' . uniqid());
         $folder->setParentId(1);
