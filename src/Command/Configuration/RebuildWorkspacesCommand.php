@@ -52,7 +52,7 @@ final class RebuildWorkspacesCommand extends AbstractCommand
             $this->output->writeln("Config $configName: Processing ...");
             $workspaces = $config->getConfiguration()['workspaces'] ?? null;
             if (isset($workspaces) === true && count($workspaces) > 0) {
-                $workspaces = WorkspaceHelper::cleanupWorkspaces($workspaces, $unresolved);
+                $workspaces = WorkspaceHelper::cleanupWorkspaces($workspaces, $unresolved, $config->getType());
                 foreach ($unresolved as $missing) {
                     $this->output->writeln(
                         "<comment>Config $configName: No {$missing['type']} for workspace path "

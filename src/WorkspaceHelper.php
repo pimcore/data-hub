@@ -45,15 +45,23 @@ final class WorkspaceHelper
     /**
      * @param array<string, mixed> $workspaces
      * @param array<int, array{type: string, path: string}>|null $unresolved filled with the type and the path of each
-     *                                            configured path that no element has (such a workspace is dropped)
+     *                                            configured path that no element has (such a workspace is dropped,
+     *                                            unless the configuration type keeps unresolved workspaces)
+     * @param string|null $configurationType type of the configuration the workspaces belong to. For types other than
+     *                                       GraphQL, unresolved entries are kept so that the list does not silently
+     *                                       lose its restriction. Null keeps the previous behaviour (drop them).
      *
      * @param-out array<int, array{type: string, path: string}> $unresolved
      *
      * @return array<string, mixed>
      */
-    public static function cleanupWorkspaces(array $workspaces, ?array &$unresolved = null): array
-    {
+    public static function cleanupWorkspaces(
+        array $workspaces,
+        ?array &$unresolved = null,
+        ?string $configurationType = null
+    ): array {
         $unresolved = [];
+        $keepUnresolved = $configurationType !== null && self::keepsUnresolvedWorkspaces($configurationType);
 
         foreach ($workspaces as $type => &$spaces) {
             if (!is_array($spaces)) {
@@ -67,6 +75,10 @@ final class WorkspaceHelper
                 }
 
                 $unresolved[] = ['type' => (string) $type, 'path' => (string) $space['cpath']];
+                if ($keepUnresolved) {
+                    // kept unchanged, so it matches nothing instead of lifting the restriction
+                    continue;
+                }
                 unset($spaces[$spaceIndex]);
             }
 
@@ -74,6 +86,20 @@ final class WorkspaceHelper
         }
 
         return $workspaces;
+    }
+
+    /**
+     * Only GraphQL reads an empty workspace list as "deny everything". Other adapters (e.g. webhooks, file export)
+     * may read it as "everything", so entries that no longer resolve are kept for them to fail closed.
+     */
+    private static function keepsUnresolvedWorkspaces(?string $configurationType): bool
+    {
+        $configurationType = (string) $configurationType;
+        if ($configurationType === '') {
+            $configurationType = 'graphql';
+        }
+
+        return $configurationType !== 'graphql';
     }
 
     /**
@@ -103,41 +129,54 @@ final class WorkspaceHelper
             return;
         }
 
-        foreach ($spaces as $spaceIndex => &$space) {
-            if (!isset($space['cpath'])) {
+        $keepUnresolved = self::keepsUnresolvedWorkspaces($configurationEntity->getType());
+        $cTrailingSearchValue = sprintf('%s/', $searchValue);
+        $cTrailingReplaceValue = sprintf('%s/', $replaceValue);
+        $resultSpaces = [];
+
+        foreach ($spaces as $space) {
+            if (!is_array($space) || !isset($space['cpath'])) {
+                $resultSpaces[] = $space;
+
                 continue;
             }
 
             $cPath = $space['cpath'];
-            $cTrailingPath = sprintf('%s/', $space['cpath']);
-            $cTrailingSearchValue = sprintf('%s/', $searchValue);
-            $cTrailingReplaceValue = sprintf('%s/', $replaceValue);
+            $isSelf = $cPath === $searchValue;
+            $isSubElement = !$isSelf && str_starts_with(sprintf('%s/', $cPath), $cTrailingSearchValue);
 
-            if ($cPath === $searchValue) {
+            if (!$isSelf && !$isSubElement) {
+                $resultSpaces[] = $space;
 
-                // it's the element itself
+                continue;
+            }
+
+            if ($modificationType === self::MODIFY_TYPE_REPLACE) {
                 $changed = true;
+                // only the leading path of the element changed, repeated segments further down stay as they are
+                $space['cpath'] = $isSelf
+                    ? $replaceValue
+                    : $cTrailingReplaceValue . substr($cPath, strlen($cTrailingSearchValue));
+                $resultSpaces[] = $space;
 
-                if ($modificationType === self::MODIFY_TYPE_REPLACE) {
-                    $space['cpath'] = $replaceValue;
-                } elseif ($modificationType === self::MODIFY_TYPE_DELETE) {
-                    unset($spaces[$spaceIndex]);
-                    $spaces = array_values($spaces); // reset array keys
-                }
-            } elseif (str_starts_with($cTrailingPath, $cTrailingSearchValue)) {
+                continue;
+            }
 
-                // it's a sub element
+            if ($modificationType === self::MODIFY_TYPE_DELETE) {
+                // the configuration is returned (and saved by the caller) so the workspace lookup tables are
+                // rebuilt without the deleted element
                 $changed = true;
-
-                if ($modificationType === self::MODIFY_TYPE_REPLACE) {
-                    // only the leading path of the element changed, repeated segments further down stay as they are
-                    $space['cpath'] = $cTrailingReplaceValue . substr($space['cpath'], strlen($cTrailingSearchValue));
-                } elseif ($modificationType === self::MODIFY_TYPE_DELETE) {
-                    unset($spaces[$spaceIndex]);
-                    $spaces = array_values($spaces); // reset array keys
+                if (!$keepUnresolved) {
+                    continue;
                 }
             }
+
+            // non-GraphQL configurations keep the entry unchanged, so it matches nothing
+            // instead of lifting the restriction
+            $resultSpaces[] = $space;
         }
+
+        $spaces = $resultSpaces;
 
         if ($changed === false) {
             return;

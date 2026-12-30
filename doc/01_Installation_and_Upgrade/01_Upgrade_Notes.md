@@ -16,6 +16,11 @@ the configuration's own placeholders; it is refused with the error `environment 
 configuration file`. Importing an export of a configuration with env-backed API keys is therefore refused for that key:
 replace the placeholder with a key, or set the placeholder in the YAML file. The API key minimum-length error no longer
 contains the key.
+- [Configuration] Workspace entries of configurations other than GraphQL (e.g. webhooks, file export) are no longer
+removed when their folder is deleted or when their path cannot be resolved on save; such entries stay in the
+configuration and match nothing. GraphQL configurations still drop them. Workspace lists that were emptied this way
+before the update cannot be restored automatically: check the workspaces of these configurations and restore them by
+hand.
 
 ## Upgrade to 2026.4.0
 - [GraphQL] The `domain` argument of `getTranslation` only accepts translation domains registered in
