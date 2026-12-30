@@ -54,6 +54,10 @@ final class ImportService
             throw new \Exception('Required configuration keys ("type", "path" or "name") not found!');
         }
 
+        if (!is_string($configuration['name']) || !Configuration::isValidName($configuration['name'])) {
+            throw new \Exception('Invalid configuration name: only letters, digits, "_" and "-" are allowed.');
+        }
+
         if (!$this->isBundleInstalled($configuration['type'])) {
             throw new \Exception(sprintf(
                 'Cant handle type "%s". Seems that the according bundle is not installed!',

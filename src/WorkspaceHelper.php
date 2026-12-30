@@ -334,7 +334,7 @@ final class WorkspaceHelper
 
     private static function fetchLookupTable(string $elementType, Configuration $configuration): array
     {
-        $cacheKey = 'datahub_workspace_permissions_' . $configuration->getName() . '_' . $elementType;
+        $cacheKey = 'datahub_workspace_permissions_' . self::getCacheSafeName($configuration) . '_' . $elementType;
         if (RuntimeCache::isRegistered($cacheKey)) {
             return RuntimeCache::load($cacheKey);
         }
@@ -363,6 +363,20 @@ final class WorkspaceHelper
 
     private static function getCacheTags(Configuration $configuration): array
     {
-        return ['datahub_workspace_permissions_'. $configuration->getName()];
+        return ['datahub_workspace_permissions_'. self::getCacheSafeName($configuration)];
+    }
+
+    /**
+     * Names in the valid format are used as they are, so existing cache entries stay valid. Other names are
+     * hex-encoded behind a "." prefix, which a valid name never contains, so two names never share a key.
+     */
+    private static function getCacheSafeName(Configuration $configuration): string
+    {
+        $name = (string) $configuration->getName();
+        if (Configuration::isValidName($name)) {
+            return $name;
+        }
+
+        return '.' . bin2hex($name);
     }
 }

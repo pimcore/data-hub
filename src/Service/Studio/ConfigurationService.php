@@ -133,6 +133,7 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
 
         $this->checkCreatePermission($type);
 
+        $this->ensureValidConfigName($name);
         $this->ensureConfigDoesNotExist($name);
 
         $config = new Configuration($type, $path, $name);
@@ -164,6 +165,7 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
             'Cannot clone configuration as configurations are not writeable.'
         );
 
+        $this->ensureValidConfigName($name);
         $this->ensureConfigDoesNotExist($name);
         $originalConfig = $this->fetchConfiguration($originalName);
 
@@ -400,6 +402,16 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
         return $configuration;
     }
 
+    private function ensureValidConfigName(mixed $name): void
+    {
+        if (!is_string($name) || !Configuration::isValidName($name)) {
+            throw new ValidationFailedException(
+                message: 'Invalid configuration name: only letters, digits, "_" and "-" are allowed.',
+                errorKey: 'data-hub.invalid-config-name'
+            );
+        }
+    }
+
     private function ensureConfigDoesNotExist(string $name): void
     {
         $configuration = Configuration::getByName($name);
@@ -581,6 +593,7 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
             );
         }
 
+        $this->ensureValidConfigName($name);
         $this->ensureConfigDoesNotExist($name);
 
         if (!$this->isBundleInstalled($type)) {
