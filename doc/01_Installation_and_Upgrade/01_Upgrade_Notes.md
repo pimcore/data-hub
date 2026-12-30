@@ -1,6 +1,11 @@
 # Upgrade Notes
 
 ## 2.4.11
+- [GraphQL] `getObjectFolder`, `getAssetFolder` and `getDocumentFolder` now return `null` when the id or full path
+resolves to an element that is not a folder of that type. The folder tree fields `children`, `_siblings` and `parent`
+and the document `translations.target` now leave out non-folder assets unless the Asset or Asset Listing read setting
+is enabled, and non-folder documents unless the Document read setting is enabled. Clients that loaded other elements
+through these folder entry points now get `null` or shorter lists.
 - [GraphQL] The `domain` argument of `getTranslation` only accepts translation domains registered in
 `pimcore.translations.domains` (with an existing translations table), like `getTranslationListing`. Any other value is
 rejected with the error `Unknown translation domain` instead of resolving to an empty result.
