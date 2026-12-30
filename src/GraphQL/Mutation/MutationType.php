@@ -55,6 +55,15 @@ final class MutationType extends ObjectType
     use ElementIdentificationTrait;
     use ElementTagTrait;
 
+    /**
+     * Document class each update<Type> document mutation may act on.
+     */
+    private const DOCUMENT_MUTATION_CLASSES = [
+        'page' => Document\Page::class,
+        'email' => Document\Email::class,
+        'link' => Document\Link::class,
+    ];
+
     /** @var array */
     public static $documentElementTypes = null;
 
@@ -161,11 +170,12 @@ final class MutationType extends ObjectType
         $configuration = $context['configuration'];
         $entities = $configuration->getSpecialEntities();
 
-        if (isset($entities['document']['update']) && $entities['document']['update']) {
+        if (isset($entities['document'][$mutationType]) && $entities['document'][$mutationType]) {
             $queryResolver = new \Pimcore\Bundle\DataHubBundle\GraphQL\Resolver\QueryType($this->eventDispatcher, null, $configuration);
             $queryResolver->setGraphQlService($this->getGraphQlService());
 
             $queryResolver = [$queryResolver, 'resolveDocumentGetter'];
+            $documentClass = self::DOCUMENT_MUTATION_CLASSES[$documentType] ?? null;
 
             $opName = $mutationType . 'Document' . ucfirst($documentType);
 
@@ -225,15 +235,29 @@ final class MutationType extends ObjectType
             $me = $this;
             $updateField = [
                 'type' => $updateResultType,
-                'args' => $args, 'resolve' => static function ($value, $args, $context, ResolveInfo $info) use ($documentType, $inputProcessorFn, $processors, $mutationType, $me) {
+                'args' => $args, 'resolve' => static function ($value, $args, $context, ResolveInfo $info) use ($documentType, $documentClass, $inputProcessorFn, $processors, $mutationType, $me) {
                     if ($mutationType == 'update') {
-                        /** @var Document $element */
+                        /** @var Document|null $element */
                         $element = $me->getElementByTypeAndIdOrPath($args, 'document');
+
+                        if (!$element instanceof Document) {
+                            return [
+                                'success' => false,
+                                'message' => 'unable to update document. Unknown id or fullpath',
+                            ];
+                        }
 
                         if (!WorkspaceHelper::checkPermission($element, 'update')) {
                             return [
                                 'success' => false,
                                 'message' => 'not allowed to update document',
+                            ];
+                        }
+
+                        if ($documentClass === null || !$element instanceof $documentClass) {
+                            return [
+                                'success' => false,
+                                'message' => 'unable to update document. Unknown id or fullpath',
                             ];
                         }
                     } else {
@@ -999,6 +1023,7 @@ final class MutationType extends ObjectType
 
             $opName = 'createAsset';
             $omitPermissionCheck = $this->omitPermissionCheck;
+            $folderCreateAllowed = isset($entities['asset_folder']['create']) && $entities['asset_folder']['create'];
 
             $me = $this;
             $createField = [
@@ -1010,7 +1035,15 @@ final class MutationType extends ObjectType
                     'type' => ['type' => Type::nonNull(Type::string()), 'description' => 'image or whatever'],
                     'userId' => ['type' => Type::int()],
                     'input' => $this->getGraphQlService()->getAssetTypeDefinition('asset_input'),
-                ], 'resolve' => static function ($value, $args, $context, ResolveInfo $info) use ($omitPermissionCheck, $me) {
+                ], 'resolve' => static function ($value, $args, $context, ResolveInfo $info) use ($omitPermissionCheck, $folderCreateAllowed, $me) {
+                    $className = $me->resolveCreatableAssetClass((string) $args['type'], $folderCreateAllowed);
+                    if ($className === null) {
+                        return [
+                            'success' => false,
+                            'message' => 'unsupported asset type',
+                        ];
+                    }
+
                     $parent = null;
 
                     if (isset($args['parentId'])) {
@@ -1034,10 +1067,8 @@ final class MutationType extends ObjectType
                         ];
                     }
 
-                    $type = $args['type'];
                     $filename = $args['filename'];
 
-                    $className = 'Pimcore\\Model\\Asset\\' . ucfirst($type);
                     /** @var Asset $newInstance */
                     $newInstance = new $className();
                     $newInstance->setParentId($parent->getId());
@@ -1136,6 +1167,7 @@ final class MutationType extends ObjectType
             ]);
 
             $opName = 'updateAsset';
+            $folderUpdateAllowed = isset($entities['asset_folder']['update']) && $entities['asset_folder']['update'];
 
             $me = $this;
             $updateField = [
@@ -1146,9 +1178,18 @@ final class MutationType extends ObjectType
                     'omitVersionCreate' => ['type' => Type::boolean()],
                     'userId' => ['type' => Type::int()],
                     'input' => $this->getGraphQlService()->getAssetTypeDefinition('asset_input'),
-                ], 'resolve' => static function ($value, $args, $context, ResolveInfo $info) use ($me) {
-                    /** @var Asset $element */
+                ], 'resolve' => static function ($value, $args, $context, ResolveInfo $info) use ($folderUpdateAllowed, $me) {
+                    /** @var Asset|null $element */
                     $element = $me->getElementByTypeAndIdOrPath($args, 'asset');
+
+                    if (!$element instanceof Asset
+                        || (!$folderUpdateAllowed && $me->isFolderOfType($element, 'asset'))) {
+                        return [
+                            'success' => false,
+                            'message' => 'unable to update asset. Unknown id or fullpath',
+                        ];
+                    }
+
                     $tags = [];
 
                     if (isset($args['input'])) {
@@ -1624,6 +1665,32 @@ final class MutationType extends ObjectType
     public function isObjectOfClass(?ElementInterface $element, ClassDefinition $class): bool
     {
         return $element instanceof Concrete && $element->getClassId() === $class->getId();
+    }
+
+    /**
+     * Maps the type requested by a createAsset mutation to the asset class to instantiate, or null if the type is
+     * not supported or folders may not be created.
+     *
+     * @internal
+     */
+    public function resolveCreatableAssetClass(string $type, bool $folderCreateAllowed): ?string
+    {
+        $type = strtolower($type);
+
+        if ($type === 'folder') {
+            return $folderCreateAllowed ? Folder::class : null;
+        }
+
+        if (!in_array($type, Asset::getTypes(), true)) {
+            return null;
+        }
+
+        $className = 'Pimcore\\Model\\Asset\\' . ucfirst($type);
+        if (!class_exists($className) || !is_subclass_of($className, Asset::class)) {
+            return null;
+        }
+
+        return $className;
     }
 
     /**

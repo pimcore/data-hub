@@ -1,6 +1,18 @@
 # Upgrade Notes
 
 ## 2.4.11
+- [GraphQL] The document mutations now follow the `Document` switches of their action: `createDocumentPage`,
+`createDocumentEmail` and `createDocumentLink` are only available when `Document` create is enabled, the
+`updateDocument*` mutations only when `Document` update is enabled. Endpoints that relied on `Document` update alone to
+create documents must enable `Document` create.
+- [GraphQL] `updateDocumentPage`, `updateDocumentEmail` and `updateDocumentLink` only act on documents of their own type.
+For document folders, snippets and documents of other types they return `success: false` with the message
+`Unknown id or fullpath`; use `updateDocumentFolder` for folders.
+- [GraphQL] `updateAsset` refuses asset folders (`success: false`, `Unknown id or fullpath`) unless `Asset Folder`
+update is enabled.
+- [GraphQL] The `type` argument of `createAsset` is case-insensitive and only accepts the asset types configured in
+`pimcore.assets.type_definitions`. `folder` additionally requires `Asset Folder` create. Any other value returns
+`success: false` with the message `unsupported asset type`.
 - [GraphQL] The `domain` argument of `getTranslation` only accepts translation domains registered in
 `pimcore.translations.domains` (with an existing translations table), like `getTranslationListing`. Any other value is
 rejected with the error `Unknown translation domain` instead of resolving to an empty result.
