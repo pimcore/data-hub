@@ -204,6 +204,9 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
         );
         $configuration->setModificationDate(time());
         $configurationData = is_array($importData['configuration'] ?? null) ? $importData['configuration'] : [];
+        if (is_array($configurationData['general'] ?? null)) {
+            $configurationData['general']['name'] = $importData['name'];
+        }
         $configuration->setConfiguration($configurationData);
         $this->runApiKeyCheck(
             static fn () => ApiKeyPlaceholderHelper::assertNoPlaceholders($configurationData)

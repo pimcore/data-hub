@@ -37,7 +37,11 @@ final class ImportService
             $importData['name']
         );
         $configuration->setModificationDate(time());
-        $configuration->setConfiguration($importData['configuration']);
+        $configurationData = $importData['configuration'];
+        if (is_array($configurationData) && is_array($configurationData['general'] ?? null)) {
+            $configurationData['general']['name'] = $importData['name'];
+        }
+        $configuration->setConfiguration($configurationData);
         $configuration->save();
 
         return $configuration;
