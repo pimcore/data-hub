@@ -255,6 +255,10 @@ class Element
             return null;
         }
 
+        if (!$this->isElementReadableBySchema($element)) {
+            return null;
+        }
+
         $data = new ElementDescriptor($element);
         $data['id'] = $element->getId();
 
@@ -268,6 +272,24 @@ class Element
         }
 
         return null;
+    }
+
+    /**
+     * Non-folder assets and documents are only readable if the endpoint enables reading them.
+     */
+    protected function isElementReadableBySchema(ElementInterface $element): bool
+    {
+        $service = $this->getGraphQlService();
+
+        if ($element instanceof Asset && !$element instanceof Asset\Folder) {
+            return $service->querySchemaEnabled('asset') || $service->querySchemaEnabled('asset_listing');
+        }
+
+        if ($element instanceof Document && !$element instanceof Document\Folder) {
+            return (bool) $service->querySchemaEnabled('document');
+        }
+
+        return true;
     }
 
     /**

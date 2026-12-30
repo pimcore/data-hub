@@ -16,6 +16,11 @@ the configuration's own placeholders; it is refused with the error `environment 
 configuration file`. Importing an export of a configuration with env-backed API keys is therefore refused for that key:
 replace the placeholder with a key, or set the placeholder in the YAML file. The API key minimum-length error no longer
 contains the key.
+- [GraphQL] `getObjectFolder`, `getAssetFolder` and `getDocumentFolder` now return `null` when the id or full path
+resolves to an element that is not a folder of that type. The folder tree fields `children`, `_siblings` and `parent`
+and the document `translations.target` now leave out non-folder assets unless the Asset or Asset Listing read setting
+is enabled, and non-folder documents unless the Document read setting is enabled. Clients that loaded other elements
+through these folder entry points now get `null` or shorter lists.
 
 ## Upgrade to 2026.4.0
 - [GraphQL] The `domain` argument of `getTranslation` only accepts translation domains registered in

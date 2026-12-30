@@ -23,10 +23,14 @@ use Pimcore\Bundle\DataHubBundle\GraphQL\Traits\PermissionInfoTrait;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Traits\ServiceTrait;
 use Pimcore\Bundle\DataHubBundle\WorkspaceHelper;
 use Pimcore\Db;
+use Pimcore\Model\Asset\Folder as AssetFolder;
 use Pimcore\Model\DataObject\AbstractObject;
 use Pimcore\Model\DataObject\ClassDefinition;
+use Pimcore\Model\DataObject\Folder as ObjectFolder;
 use Pimcore\Model\DataObject\Listing;
 use Pimcore\Model\DataObject\Service;
+use Pimcore\Model\Document\Folder as DocumentFolder;
+use Pimcore\Model\Element\ElementInterface;
 use Pimcore\Model\Translation;
 use Symfony\Component\EventDispatcher\EventDispatcherInterface;
 use Symfony\Component\EventDispatcher\GenericEvent;
@@ -83,7 +87,7 @@ final class QueryType
 
         $element = $this->getElementByTypeAndIdOrPath($args, $elementType);
 
-        if (!$element) {
+        if (!$element || !$this->isFolderOfType($element, $elementType)) {
             return null;
         }
 
@@ -98,6 +102,16 @@ final class QueryType
         $data = $data->getArrayCopy();
 
         return $data;
+    }
+
+    private function isFolderOfType(ElementInterface $element, ?string $elementType): bool
+    {
+        return match ($elementType) {
+            'asset' => $element instanceof AssetFolder,
+            'document' => $element instanceof DocumentFolder,
+            'object' => $element instanceof ObjectFolder,
+            default => false,
+        };
     }
 
     /**
