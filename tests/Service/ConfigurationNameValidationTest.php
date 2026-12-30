@@ -75,6 +75,53 @@ class ConfigurationNameValidationTest extends Unit
         $this->assertNull($stored, 'nothing may be stored under an invalid name');
     }
 
+    public function testImportDoesNotPersistInvalidNestedName(): void
+    {
+        $outer = 'nested_name_check';
+        $nested = '../../tmp/nested_name_check';
+        $json = json_encode([
+            'type' => 'graphql',
+            'path' => '',
+            'name' => $outer,
+            'configuration' => [
+                'general' => ['active' => false, 'type' => 'graphql', 'name' => $nested, 'path' => ''],
+                'workspaces' => [],
+            ],
+        ]);
+        $bag = $this->createMock(ContainerBagInterface::class);
+        $bag->method('get')->willReturn(['supported_types' => ['graphql' => 'graphql']]);
+        $service = new ImportService($this->createMock(PimcoreBundleManager::class), $bag);
+
+        $nestedName = null;
+
+        try {
+            $service->importConfigurationJson($json);
+        } catch (Exception) {
+            // rejecting the payload is an acceptable outcome
+        } finally {
+            $stored = Configuration::getByName($outer);
+            if ($stored instanceof Configuration) {
+                $nestedName = $stored->getConfiguration()['general']['name'] ?? null;
+                try {
+                    $stored->delete();
+                } catch (Exception) {
+                }
+            }
+            $leaked = Configuration::getByName($nested);
+            if ($leaked instanceof Configuration) {
+                try {
+                    $leaked->delete();
+                } catch (Exception) {
+                }
+            }
+        }
+
+        $this->assertTrue(
+            $nestedName === null || $nestedName === $outer,
+            'the nested general.name must be rejected or normalized to the validated name'
+        );
+    }
+
     /**
      * @dataProvider invalidNames
      */
