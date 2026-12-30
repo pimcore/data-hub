@@ -141,10 +141,13 @@ final class WorkspaceHelper
                 continue;
             }
 
-            if ($modificationType === self::MODIFY_TYPE_DELETE && !$keepUnresolved) {
+            if ($modificationType === self::MODIFY_TYPE_DELETE) {
+                // the configuration is returned (and saved by the caller) so the workspace lookup tables are
+                // rebuilt without the deleted element
                 $changed = true;
-
-                continue;
+                if (!$keepUnresolved) {
+                    continue;
+                }
             }
 
             // non-GraphQL configurations keep the entry unchanged, so it matches nothing
