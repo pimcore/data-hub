@@ -284,8 +284,7 @@ class Configuration extends AbstractModel
 
         $this->configuration['workspaces'] = WorkspaceHelper::cleanupWorkspaces(
             $this->configuration['workspaces'],
-            null,
-            $this->getType()
+            configurationType: $this->getType()
         );
 
         // we need to recheck
