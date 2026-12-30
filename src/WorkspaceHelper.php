@@ -38,11 +38,18 @@ final class WorkspaceHelper
     const MODIFY_TYPE_DELETE = 'delete';
 
     /**
+     * @param string|null $configurationType Type of the configuration the workspaces belong to. For types other than
+     *                                       GraphQL, unresolved entries are kept so that the list does not silently
+     *                                       lose its restriction. Null keeps the previous behaviour (drop them).
      *
      * @return array
      */
-    public static function cleanupWorkspaces(array $workspaces)
+    public static function cleanupWorkspaces(array $workspaces, ?string $configurationType = null)
     {
+        if ($configurationType !== null && self::keepsUnresolvedWorkspaces($configurationType)) {
+            return $workspaces;
+        }
+
         foreach ($workspaces as $type => &$spaces) {
             if (!is_array($spaces)) {
                 continue;
@@ -61,6 +68,20 @@ final class WorkspaceHelper
         }
 
         return $workspaces;
+    }
+
+    /**
+     * Only GraphQL reads an empty workspace list as "deny everything". Other adapters (e.g. webhooks, file export)
+     * may read it as "everything", so entries that no longer resolve are kept for them to fail closed.
+     */
+    private static function keepsUnresolvedWorkspaces(?string $configurationType): bool
+    {
+        $configurationType = (string) $configurationType;
+        if ($configurationType === '') {
+            $configurationType = 'graphql';
+        }
+
+        return $configurationType !== 'graphql';
     }
 
     /**
@@ -90,40 +111,51 @@ final class WorkspaceHelper
             return;
         }
 
-        foreach ($spaces as $spaceIndex => &$space) {
-            if (!isset($space['cpath'])) {
+        $keepUnresolved = self::keepsUnresolvedWorkspaces($configurationEntity->getType());
+        $cTrailingSearchValue = sprintf('%s/', $searchValue);
+        $resultSpaces = [];
+
+        foreach ($spaces as $space) {
+            if (!is_array($space) || !isset($space['cpath'])) {
+                $resultSpaces[] = $space;
+
                 continue;
             }
 
             $cPath = $space['cpath'];
-            $cTrailingPath = sprintf('%s/', $space['cpath']);
-            $cTrailingSearchValue = sprintf('%s/', $searchValue);
-            $cTrailingReplaceValue = sprintf('%s/', $replaceValue);
+            $isSelf = $cPath === $searchValue;
+            $isSubElement = !$isSelf && str_starts_with(sprintf('%s/', $cPath), $cTrailingSearchValue);
 
-            if ($cPath === $searchValue) {
+            if (!$isSelf && !$isSubElement) {
+                $resultSpaces[] = $space;
 
-                // it's the element itself
+                continue;
+            }
+
+            if ($modificationType === self::MODIFY_TYPE_REPLACE) {
                 $changed = true;
+                // only the leading path prefix is replaced
+                $space['cpath'] = $isSelf ? $replaceValue : $replaceValue . substr($cPath, strlen($searchValue));
+                $resultSpaces[] = $space;
 
-                if ($modificationType === self::MODIFY_TYPE_REPLACE) {
-                    $space['cpath'] = $replaceValue;
-                } elseif ($modificationType === self::MODIFY_TYPE_DELETE) {
-                    unset($spaces[$spaceIndex]);
-                    $spaces = array_values($spaces); // reset array keys
-                }
-            } elseif (strpos($cTrailingPath, $cTrailingSearchValue) !== false) {
+                continue;
+            }
 
-                // it's a sub element
+            if ($modificationType === self::MODIFY_TYPE_DELETE) {
+                // the configuration is returned (and saved by the caller) so the workspace lookup tables are
+                // rebuilt without the deleted element
                 $changed = true;
-
-                if ($modificationType === self::MODIFY_TYPE_REPLACE) {
-                    $space['cpath'] = str_replace($cTrailingSearchValue, $cTrailingReplaceValue, $space['cpath']);
-                } elseif ($modificationType === self::MODIFY_TYPE_DELETE) {
-                    unset($spaces[$spaceIndex]);
-                    $spaces = array_values($spaces); // reset array keys
+                if (!$keepUnresolved) {
+                    continue;
                 }
             }
+
+            // non-GraphQL configurations keep the entry unchanged, so it matches nothing
+            // instead of lifting the restriction
+            $resultSpaces[] = $space;
         }
+
+        $spaces = $resultSpaces;
 
         if ($changed === false) {
             return;
@@ -303,7 +335,7 @@ final class WorkspaceHelper
 
     private static function fetchLookupTable(string $elementType, Configuration $configuration): array
     {
-        $cacheKey = 'datahub_workspace_permissions_' . $configuration->getName() . '_' . $elementType;
+        $cacheKey = 'datahub_workspace_permissions_' . self::getCacheSafeName($configuration) . '_' . $elementType;
         if (RuntimeCache::isRegistered($cacheKey)) {
             return RuntimeCache::load($cacheKey);
         }
@@ -332,6 +364,20 @@ final class WorkspaceHelper
 
     private static function getCacheTags(Configuration $configuration): array
     {
-        return ['datahub_workspace_permissions_'. $configuration->getName()];
+        return ['datahub_workspace_permissions_'. self::getCacheSafeName($configuration)];
+    }
+
+    /**
+     * Names in the valid format are used as they are, so existing cache entries stay valid. Other names are
+     * hex-encoded behind a "." prefix, which a valid name never contains, so two names never share a key.
+     */
+    private static function getCacheSafeName(Configuration $configuration): string
+    {
+        $name = (string) $configuration->getName();
+        if (Configuration::isValidName($name)) {
+            return $name;
+        }
+
+        return '.' . bin2hex($name);
     }
 }

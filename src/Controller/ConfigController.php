@@ -179,6 +179,8 @@ class ConfigController extends \Pimcore\Controller\UserAwareController
             $type = $request->query->getString('type');
             $this->checkPermissionsHasOneOf(['plugin_datahub_admin', 'plugin_datahub_adapter_' . $type]);
 
+            Configuration::assertValidName($name);
+
             $config = Configuration::getByName($name);
 
             if ($config instanceof Configuration) {
@@ -199,8 +201,13 @@ class ConfigController extends \Pimcore\Controller\UserAwareController
     {
         $this->checkPermission(self::CONFIG_NAME);
 
+        if ((new Configuration(null, null))->isWriteable() === false) {
+            throw new ConfigWriteException();
+        }
+
         try {
             $name = $request->query->getString('name');
+            Configuration::assertValidName($name);
 
             $config = Configuration::getByName($name);
             if ($config instanceof Configuration) {
@@ -602,8 +609,13 @@ class ConfigController extends \Pimcore\Controller\UserAwareController
     #[Route('/import', methods: ['POST'])]
     public function importConfiguration(Request $request, ImportService $importService): JsonResponse
     {
+        $this->checkPermission(self::CONFIG_NAME);
+
+        if ((new Configuration(null, null))->isWriteable() === false) {
+            throw new ConfigWriteException();
+        }
+
         try {
-            $this->checkPermission(self::CONFIG_NAME);
             $json = file_get_contents($_FILES['Filedata']['tmp_name']);
             $configuration = $importService->importConfigurationJson($json);
 

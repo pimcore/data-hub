@@ -12,6 +12,7 @@
 
 namespace Pimcore\Bundle\DataHubBundle;
 
+use InvalidArgumentException;
 use Pimcore\Bundle\DataHubBundle\Event\ConfigurationEvents;
 use Pimcore\Model\AbstractModel;
 use Pimcore\Model\User;
@@ -30,6 +31,10 @@ use Symfony\Component\EventDispatcher\GenericEvent;
 class Configuration extends AbstractModel
 {
     public const SECURITYCONFIG_AUTH_APIKEY = 'datahub_apikey';
+
+    private const VALID_NAME_PATTERN = '/\A[A-Za-z0-9_-]+\z/';
+
+    private const PATH_SEGMENT_PATTERN = '/[\/\\\\\x00]|\.\./';
 
     /**
      * @var string
@@ -221,6 +226,10 @@ class Configuration extends AbstractModel
      */
     public function save(): void
     {
+        if (self::containsPathSegment($this->name)) {
+            throw new InvalidArgumentException('The configuration name contains invalid characters.');
+        }
+
         if (!$this->isAllowed('update')) {
             throw new \Exception('Permissions missing to save the configuration');
         }
@@ -268,7 +277,10 @@ class Configuration extends AbstractModel
             }
         }
 
-        $this->configuration['workspaces'] = WorkspaceHelper::cleanupWorkspaces($this->configuration['workspaces']);
+        $this->configuration['workspaces'] = WorkspaceHelper::cleanupWorkspaces(
+            $this->configuration['workspaces'],
+            $this->getType()
+        );
 
         // we need to recheck
         $this->getDao()->save();
@@ -464,5 +476,39 @@ class Configuration extends AbstractModel
         }
 
         return false;
+    }
+
+    /**
+     * Checks the format a new configuration name must have: letters, digits, "_" and "-" only.
+     *
+     * @internal
+     */
+    public static function isValidName(?string $name): bool
+    {
+        return $name !== null && preg_match(self::VALID_NAME_PATTERN, $name) === 1;
+    }
+
+    /**
+     * Checks whether a name contains a path separator, ".." or a NUL byte, so it cannot be stored.
+     *
+     * @internal
+     */
+    public static function containsPathSegment(?string $name): bool
+    {
+        return $name !== null && preg_match(self::PATH_SEGMENT_PATTERN, $name) === 1;
+    }
+
+    /**
+     * @internal
+     *
+     * @throws InvalidArgumentException
+     */
+    public static function assertValidName(?string $name): void
+    {
+        if (!self::isValidName($name)) {
+            throw new InvalidArgumentException(
+                'Invalid configuration name: only letters, digits, "_" and "-" are allowed.'
+            );
+        }
     }
 }

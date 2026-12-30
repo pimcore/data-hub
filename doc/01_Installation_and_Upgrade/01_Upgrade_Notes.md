@@ -1,6 +1,11 @@
 # Upgrade Notes
 
 ## 2.4.11
+- [GraphQL] `getObjectFolder`, `getAssetFolder` and `getDocumentFolder` now return `null` when the id or full path
+resolves to an element that is not a folder of that type. The folder tree fields `children`, `_siblings` and `parent`
+and the document `translations.target` now leave out non-folder assets unless the Asset or Asset Listing read setting
+is enabled, and non-folder documents unless the Document read setting is enabled. Clients that loaded other elements
+through these folder entry points now get `null` or shorter lists.
 - [GraphQL] The `domain` argument of `getTranslation` only accepts translation domains registered in
 `pimcore.translations.domains` (with an existing translations table), like `getTranslationListing`. Any other value is
 rejected with the error `Unknown translation domain` instead of resolving to an empty result.
@@ -14,6 +19,18 @@ other than posting back the configuration's own placeholders; it is refused with
 can only be set in the configuration file`. Importing an export of a configuration with env-backed API keys is therefore
 refused for that key: replace the placeholder with a key, or set the placeholder in the YAML file. The API key
 minimum-length error no longer contains the key.
+- [Configuration] Workspace entries of configurations other than GraphQL (e.g. webhooks, file export) are no longer
+removed when their folder is deleted or when their path cannot be resolved on save; such entries stay in the
+configuration and match nothing. GraphQL configurations still drop them. Workspace lists that were emptied this way
+before the update cannot be restored automatically: check the workspaces of these configurations and restore them by
+hand. Renaming or moving a folder now only rewrites the workspace entry of that folder and the entries below it (leading
+path prefix on a folder boundary); entries that only contain the path elsewhere are no longer changed.
+- [Configuration] The name of a new configuration (add, clone and import, in Studio and in the classic admin UI) may
+only contain letters, digits, `_` and `-`. Other names are refused (HTTP 422 in Studio, `success: false` in the classic
+admin UI). Existing configurations with other names keep loading and saving, but a configuration whose name contains
+`/`, `\` or `..` can no longer be saved: rename it or remove it from the configuration storage by hand. When syncing
+workspace paths after an element rename, move or delete fails for one configuration, the other configurations are still
+updated. The classic clone and import actions now refuse to run when configurations are not writeable.
 
 ## 2.4.9
 - [GraphQL] Mutations now only act on the element type they were generated for. `update<Class>` / `delete<Class>`
