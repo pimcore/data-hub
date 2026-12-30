@@ -149,7 +149,7 @@ final class AssetListing
                 AND (
                     SELECT `read` from ' . $db->quoteIdentifier($workspacesTableName) . '
                     WHERE ' . $db->quoteIdentifier($workspacesTableName) . '.configuration = ' . $db->quote($configuration->getName()) . '
-                    AND LOCATE(CONCAT(' . $db->quoteIdentifier($tableName) . '.path,' . $db->quoteIdentifier($tableName) . '.filename),' . $db->quoteIdentifier($workspacesTableName) . '.cpath)=1
+                    AND (' . $db->quoteIdentifier($workspacesTableName) . '.cpath = CONCAT(' . $db->quoteIdentifier($tableName) . '.path,' . $db->quoteIdentifier($tableName) . '.filename) OR LOCATE(CONCAT(TRIM(TRAILING ' . $db->quote('/') . ' FROM CONCAT(' . $db->quoteIdentifier($tableName) . '.path,' . $db->quoteIdentifier($tableName) . '.filename)),' . $db->quote('/') . '),' . $db->quoteIdentifier($workspacesTableName) . '.cpath)=1)
                     ORDER BY LENGTH(' . $db->quoteIdentifier($workspacesTableName) . '.cpath) DESC
                     LIMIT 1
                 )=1
@@ -158,7 +158,7 @@ final class AssetListing
             (
                 SELECT `read` from ' . $db->quoteIdentifier($workspacesTableName) . '
                 WHERE ' . $db->quoteIdentifier($workspacesTableName) . '.configuration = ' . $db->quote($configuration->getName()) . '
-                AND LOCATE(' . $db->quoteIdentifier($workspacesTableName) . '.cpath,CONCAT(' . $db->quoteIdentifier($tableName) . '.path,' . $db->quoteIdentifier($tableName) . '.filename))=1
+                AND (' . $db->quoteIdentifier($workspacesTableName) . '.cpath = CONCAT(' . $db->quoteIdentifier($tableName) . '.path,' . $db->quoteIdentifier($tableName) . '.filename) OR LOCATE(CONCAT(TRIM(TRAILING ' . $db->quote('/') . ' FROM ' . $db->quoteIdentifier($workspacesTableName) . '.cpath),' . $db->quote('/') . '),CONCAT(' . $db->quoteIdentifier($tableName) . '.path,' . $db->quoteIdentifier($tableName) . '.filename))=1)
                 ORDER BY LENGTH(' . $db->quoteIdentifier($workspacesTableName) . '.cpath) DESC
                 LIMIT 1
             )=1
