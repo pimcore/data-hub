@@ -283,7 +283,8 @@ final class WorkspaceHelper
             }
         }
 
-        if ($type === 'read') {
+        // parents of a readable workspace are reachable, but only if they are folders
+        if ($type === 'read' && $element instanceof ElementInterface && $element->getType() === 'folder') {
             $path = $element->getRealFullPath() . '/';
             $path = str_replace('_', '\\_', $path);
             if ($element->getId() === 1) {
