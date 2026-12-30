@@ -121,6 +121,15 @@ class WorkspaceHelperPermissionTest extends Unit
         $this->assertFalse($this->isAllowed($parent, 'delete'));
     }
 
+    public function testParentThatIsNoFolderIsNotReadable(): void
+    {
+        $this->workspaces([12 => ['/pub/a/open', ['read']]]);
+        $pub = $this->element(10, '/pub');
+
+        $this->assertFalse($this->isAllowed($this->element(11, '/pub/a', $pub, 'image'), 'read'));
+        $this->assertTrue($this->isAllowed($this->element(11, '/pub/a', $pub), 'read'));
+    }
+
     public function testParentFolderIsComparedByWholeFolderNames(): void
     {
         $this->workspaces([12 => ['/pub-archive/open', ['read']]]);
@@ -180,12 +189,13 @@ class WorkspaceHelperPermissionTest extends Unit
         RuntimeCache::save($lookupTable, self::CACHE_KEY);
     }
 
-    private function element(?int $id, string $path, ?Asset $parent = null): Asset
+    private function element(?int $id, string $path, ?Asset $parent = null, string $type = 'folder'): Asset
     {
         $element = $this->createMock(Asset::class);
         $element->method('getId')->willReturn($id);
         $element->method('getParent')->willReturn($parent);
         $element->method('getRealFullPath')->willReturn($path);
+        $element->method('getType')->willReturn($type);
 
         return $element;
     }
