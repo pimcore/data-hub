@@ -157,6 +157,52 @@ class QueryTypeWorkspaceParentListingTest extends Unit
         );
     }
 
+    /**
+     * Evaluates the listing read condition against the generic objects table (aliased to the
+     * listing table name), so that folders, which are not part of the class view, can be checked.
+     *
+     * @return int[]
+     */
+    private function listedIdsIncludingFolders(): array
+    {
+        $dispatcher = new EventDispatcher();
+        $condition = '';
+        $table = '';
+        $dispatcher->addListener(
+            ListingEvents::PRE_LOAD,
+            static function (ListingEvent $event) use (&$condition, &$table): void {
+                $condition = $event->getListing()->getCondition();
+                $table = $event->getListing()->getDao()->getTableName();
+            }
+        );
+        $resolver = new QueryType($dispatcher, $this->class, null);
+        $resolver->setGraphQLService(Pimcore::getContainer()->get(Service::class));
+        $resolver->resolveListing([], [], $this->context);
+
+        $this->assertNotSame('', $condition);
+
+        return array_map(
+            'intval',
+            Db::get()->fetchFirstColumn(
+                'SELECT id FROM `objects` AS ' . Db::get()->quoteIdentifier($table) . ' WHERE ' . $condition
+            )
+        );
+    }
+
+    public function testAncestorFoldersOfWorkspaceChildAreStillListed(): void
+    {
+        $parent = $this->item('parent-item', $this->shared);
+        $child = $this->item('child-item', $parent);
+        $this->workspaceOn($child);
+
+        $ids = $this->listedIdsIncludingFolders();
+
+        $this->assertContains($this->shared->getId(), $ids);
+        $this->assertNotContains($this->sharedness->getId(), $ids);
+        $this->assertContains($child->getId(), $ids);
+        $this->assertNotContains($parent->getId(), $ids);
+    }
+
     public function testNonFolderParentOfWorkspaceChildIsNotListed(): void
     {
         $parent = $this->item('parent-item', $this->shared);
