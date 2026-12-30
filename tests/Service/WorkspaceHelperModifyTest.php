@@ -36,11 +36,8 @@ class WorkspaceHelperModifyTest extends Unit
             '/scope/in',
             null
         );
-        if ($c !== null) {
-            $this->assertSame(['/scope/in'], $this->paths($c));
-        } else {
-            $this->assertNull($c);
-        }
+        $this->assertInstanceOf(Configuration::class, $c);
+        $this->assertSame(['/scope/in'], $this->paths($c));
     }
 
     public function testGraphqlDeleteRemovesEntry(): void
