@@ -483,8 +483,8 @@ final class WorkspaceHelper
             return true;
         }
 
-        // the parent folders of a readable workspace are readable
-        if ($type === 'read') {
+        // the parent folders of a readable workspace are readable, but only if they are folders
+        if ($type === 'read' && $element instanceof ElementInterface && $element->getType() === 'folder') {
             $path = rtrim($element->getRealFullPath(), '/') . '/';
 
             foreach ($lookupTable as $row) {
@@ -511,11 +511,14 @@ final class WorkspaceHelper
      * @internal
      *
      * @param string $fullPathExpression SQL expression evaluating to the listed element's full path
+     * @param string|null $typeExpression SQL expression evaluating to the listed element's type; when given,
+     *                                    only folders are readable as parents of a readable workspace
      */
     public static function getReadPermissionCondition(
         Configuration $configuration,
         string $elementType,
-        string $fullPathExpression
+        string $fullPathExpression,
+        ?string $typeExpression = null
     ): string {
         $db = Db::get();
         $workspaces = $db->fetchAllAssociative(
@@ -539,7 +542,12 @@ final class WorkspaceHelper
             $childCases .= ' WHEN LOCATE(' . $cpath . ',' . $folderPath . ')=1 THEN ' . $read;
         }
 
-        return ' ((CASE' . $parentCases . ' END)=1 OR (CASE' . $childCases . ' END)=1)';
+        $parentCondition = '(CASE' . $parentCases . ' END)=1';
+        if ($typeExpression !== null) {
+            $parentCondition = '(' . $typeExpression . ' = ' . $db->quote('folder') . ' AND ' . $parentCondition . ')';
+        }
+
+        return ' (' . $parentCondition . ' OR (CASE' . $childCases . ' END)=1)';
     }
 
     /**

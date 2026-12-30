@@ -146,7 +146,8 @@ final class AssetListing
                 $configuration,
                 'asset',
                 'CONCAT(' . $db->quoteIdentifier($tableName) . '.path,'
-                . $db->quoteIdentifier($tableName) . '.filename)'
+                . $db->quoteIdentifier($tableName) . '.filename)',
+                $db->quoteIdentifier($tableName) . '.' . $db->quoteIdentifier('type')
             );
         }
 

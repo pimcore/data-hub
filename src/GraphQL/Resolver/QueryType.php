@@ -459,7 +459,8 @@ final class QueryType
             $conditionParts[] = WorkspaceHelper::getReadPermissionCondition(
                 $configuration,
                 'object',
-                'CONCAT(' . $db->quoteIdentifier($tableName) . '.path,' . $db->quoteIdentifier($tableName) . '.key)'
+                'CONCAT(' . $db->quoteIdentifier($tableName) . '.path,' . $db->quoteIdentifier($tableName) . '.key)',
+                $db->quoteIdentifier($tableName) . '.' . $db->quoteIdentifier('type')
             );
         }
 
