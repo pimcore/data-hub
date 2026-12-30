@@ -151,6 +151,20 @@ class AssetListingWorkspaceBoundaryTest extends Unit
         $this->assertNotContains($this->inSharedness->getId(), $ids);
     }
 
+    public function testNonFolderAssetOnPathOfWorkspaceIsNotListed(): void
+    {
+        Db::get()->executeStatement(
+            'INSERT INTO plugin_datahub_workspaces_asset'
+            . ' (cid, cpath, configuration, `create`, `read`, `update`, `delete`) VALUES (?, ?, ?, 0, 1, 0, 0)',
+            [999999999, $this->inShared->getRealFullPath() . '/nested.txt', self::CONFIG_NAME]
+        );
+
+        $ids = $this->listedIds();
+
+        $this->assertNotContains($this->inShared->getId(), $ids);
+        $this->assertNotContains($this->inSharedness->getId(), $ids);
+    }
+
     public function testAncestorFolderAndWorkspaceContentStayListed(): void
     {
         $this->workspaceOn($this->inSharedness);
