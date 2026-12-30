@@ -108,7 +108,6 @@ class ElementKindRestrictionTest extends Unit
         return $asset;
     }
 
-
     private function extract(string $type, ElementInterface $element): mixed
     {
         $service = $this->service();
@@ -138,7 +137,6 @@ class ElementKindRestrictionTest extends Unit
     {
         $this->assertNull($this->folderGetter('asset', $this->textAsset()->getId()));
     }
-
 
     public function testDocumentFolderGetterStillReturnsFolder(): void
     {
