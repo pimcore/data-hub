@@ -247,17 +247,17 @@ final class MutationType extends ObjectType
                             ];
                         }
 
-                        if (!WorkspaceHelper::checkPermission($element, 'update')) {
-                            return [
-                                'success' => false,
-                                'message' => 'not allowed to update document',
-                            ];
-                        }
-
                         if ($documentClass === null || !$element instanceof $documentClass) {
                             return [
                                 'success' => false,
                                 'message' => 'unable to update document. Unknown id or fullpath',
+                            ];
+                        }
+
+                        if (!WorkspaceHelper::checkPermission($element, 'update')) {
+                            return [
+                                'success' => false,
+                                'message' => 'not allowed to update document',
                             ];
                         }
                     } else {
