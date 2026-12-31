@@ -295,8 +295,10 @@ element is then treated as not allowed, regardless of the workspace configuratio
 the workspaces deny.
 
 What happens with a denied element depends on the not allowed policy and on where it is accessed:
-- `NOT_ALLOWED_POLICY_EXCEPTION`: the access fails with the error `access for <path> denied`. Most update and delete
-  mutations (for example `updateObject`, `deleteObject`) catch it and return `success: false` with that message.
+- `NOT_ALLOWED_POLICY_EXCEPTION`: the access fails with the error `access denied` or
+  `<permission> access for <element type> denied`. The error does not name the element; its id and path are logged.
+  Most update and delete mutations (for example `updateObject`, `deleteObject`) catch it and return `success: false`
+  with that message.
   Create mutations and the document create and update mutations return it as a GraphQL error instead.
 - `NOT_ALLOWED_POLICY_NULL` (default): list entries are dropped and mutations return `success: false`. Of the single
   getters only `getObject` fails with "permission denied. check your workspace settings"; `getAsset`, `getDocument`

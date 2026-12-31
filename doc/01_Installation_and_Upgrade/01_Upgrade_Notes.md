@@ -21,6 +21,12 @@ contains the key.
 endpoint's `Security` tab to restore the previous behavior.
 - [Classification Store] Added: the `getClassificationstoreConfiguration` and `getClassificationstoreConfigurationListing` root queries, which publish the store configuration of the stores the endpoint's published classes reach (collections, groups, sub groups, keys, their labels and custom metadata) and are switched on per endpoint by the new `Classification Store Configuration` and `Classification Store Custom Metadata` read settings. Both settings are off by default, so existing endpoints and queries are not affected. See [Classification Store Configuration](../10_GraphQL/04_Query/12_Classification_Store_Configuration.md).
 - [Classification Store] Removed: `csGroup.id` and the `id` of the `csFeature*` types and `csFeatureInterface`, read `identifier` instead.
+- [General] With the `exception` not allowed policy, the denial error no longer names the element's path: it reads
+`access denied` (a denying `PermissionEvents::PRE_CHECK` listener, or no element) or `<permission> access for
+<element type> denied`, for example `delete access for asset denied`. Id and path are written to the log (level `info`).
+The `message` of a failed create, update or delete mutation result no longer carries the text of a database or PHP
+error; it reads `creating failed`, `saving failed`, `updating failed` or `deleting failed` and the error is logged.
+Clients that compare these texts need to be adjusted. Validation and other error texts are unchanged.
 
 ## Upgrade to 2026.4.1
 - [GraphQL] Renderlet editable targets outside the endpoint's workspace now resolve to `null`, including the
