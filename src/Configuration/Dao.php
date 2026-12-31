@@ -13,7 +13,6 @@
 namespace Pimcore\Bundle\DataHubBundle\Configuration;
 
 use Pimcore\Bundle\DataHubBundle\Configuration;
-use Pimcore\Config;
 use Pimcore\Model;
 use Symfony\Component\Uid\Uuid as Uid;
 
@@ -34,11 +33,6 @@ final class Dao extends Model\Dao\PimcoreLocationAwareConfigDao
      * path to the configuration file
      */
     public const CONFIG_FILE = 'datahub-configurations.php';
-
-    /**
-     * @var null|array
-     */
-    private static $_config = null;
 
     private array $containerConfigurations = [];
 
@@ -160,52 +154,23 @@ final class Dao extends Model\Dao\PimcoreLocationAwareConfigDao
     }
 
     /**
-     * get the whole configuration file content.
-     *
-     * @return array
-     */
-    private function &getConfig()
-    {
-        if (self::$_config) {
-            return self::$_config;
-        }
-        $config = [];
-
-        $list = $this->loadIdList();
-        foreach ($list as $name) {
-            $data = $this->getDataByName($name);
-            if ($this->dataSource !== Config\LocationAwareConfigRepository::LOCATION_SETTINGS_STORE
-                && $this->dataSource !== Config\LocationAwareConfigRepository::LOCATION_SYMFONY_CONFIG) {
-                if ($name === 'folders') {
-                    unset($data[$name]);
-                } else {
-                    foreach ($data as $key => $legacyItem) {
-                        $config[$key] = $legacyItem;
-                    }
-                }
-            } else {
-                $config[$name] = $data;
-            }
-        }
-
-        self::$_config = $config;
-
-        return self::$_config;
-    }
-
-    /**
      * get the list of configurations.
      *
+     * The stored names and every configuration are read on each call: a configuration that was saved or
+     * deleted meanwhile (by this or another process, e.g. a long-running messenger worker) is not kept
+     * or brought back from a copy that was taken earlier.
      */
     public function getList(): array
     {
         $list = [];
 
-        $configs = &$this->getConfig();
-        foreach ($configs as $item) {
-            $name = $item['general']['name'];
+        foreach ($this->loadIdList() as $name) {
+            $this->invalidateCache($name);
+
             $configuration = Configuration::getByName($name);
-            $list[$name] = $configuration;
+            if ($configuration instanceof Configuration) {
+                $list[$configuration->getName()] = $configuration;
+            }
         }
 
         return $list;

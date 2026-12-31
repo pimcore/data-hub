@@ -16,11 +16,9 @@ namespace Pimcore\Bundle\DataHubBundle\Tests\Model;
 
 use function array_map;
 use Pimcore\Bundle\DataHubBundle\Configuration;
-use Pimcore\Bundle\DataHubBundle\Configuration\Dao;
 use Pimcore\Bundle\DataHubBundle\Proposal\StoredConfigurations;
 use Pimcore\Model\Tool\SettingsStore;
 use Pimcore\Tests\Support\Test\ModelTestCase;
-use ReflectionProperty;
 use TypeError;
 
 class StoredConfigurationsTest extends ModelTestCase
@@ -29,17 +27,10 @@ class StoredConfigurationsTest extends ModelTestCase
 
     private const string UNREADABLE = 'stored-configurations-unreadable';
 
-    protected function setUp(): void
-    {
-        parent::setUp();
-        $this->forgetListedConfigurations();
-    }
-
     protected function tearDown(): void
     {
         Configuration::getByName(self::NAME)?->delete();
         SettingsStore::delete(self::UNREADABLE, 'pimcore_data_hub');
-        $this->forgetListedConfigurations();
 
         parent::tearDown();
     }
@@ -79,11 +70,5 @@ class StoredConfigurationsTest extends ModelTestCase
         $this->expectException(TypeError::class);
 
         (new StoredConfigurations())->find(self::UNREADABLE);
-    }
-
-    /** the list is cached per process, and neither a save nor a delete resets it */
-    private function forgetListedConfigurations(): void
-    {
-        (new ReflectionProperty(Dao::class, '_config'))->setValue(null, null);
     }
 }

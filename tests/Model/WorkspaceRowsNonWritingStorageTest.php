@@ -17,7 +17,6 @@ use Codeception\Test\Unit;
 use Pimcore;
 use Pimcore\Bundle\DataHubBundle\Command\Configuration\RebuildWorkspacesCommand;
 use Pimcore\Bundle\DataHubBundle\Configuration;
-use Pimcore\Bundle\DataHubBundle\Configuration\Dao;
 use Pimcore\Bundle\DataHubBundle\EventListener\DataChangeListener;
 use Pimcore\Bundle\DataHubBundle\WorkspaceHelper;
 use Pimcore\Cache\RuntimeCache;
@@ -26,7 +25,6 @@ use Pimcore\Db\Helper as DbHelper;
 use Pimcore\Event\Model\DataObjectEvent;
 use Pimcore\Model\DataObject\Folder;
 use ReflectionObject;
-use ReflectionProperty;
 use Symfony\Component\Console\Tester\CommandTester;
 
 /**
@@ -51,7 +49,6 @@ class WorkspaceRowsNonWritingStorageTest extends Unit
     {
         parent::setUp();
         $this->originalParameter = Pimcore::getContainer()->getParameter('pimcore_data_hub');
-        $this->resetConfigurationCatalog();
     }
 
     public function tearDown(): void
@@ -59,7 +56,6 @@ class WorkspaceRowsNonWritingStorageTest extends Unit
         $this->setParameter($this->originalParameter);
         Configuration::getByName(self::CONFIG_NAME)?->delete();
         Db::get()->delete('plugin_datahub_workspaces_object', ['configuration' => self::CONFIG_NAME]);
-        $this->resetConfigurationCatalog();
         foreach ($this->folders as $folder) {
             Folder::getById($folder->getId(), ['force' => true])?->delete();
         }
@@ -141,7 +137,6 @@ class WorkspaceRowsNonWritingStorageTest extends Unit
         $this->rename($folder, 'rows-writing-again');
 
         $this->assertSame(['/rows-writing-again/keep'], $this->rowPaths());
-        $this->resetConfigurationCatalog();
         $this->assertSame(
             '/rows-writing-again/keep',
             Configuration::getByName(self::CONFIG_NAME)->getConfiguration()['workspaces']['object'][0]['cpath']
@@ -347,7 +342,6 @@ class WorkspaceRowsNonWritingStorageTest extends Unit
             'workspaces' => ['object' => $workspaces],
         ]);
         $configuration->save();
-        $this->resetConfigurationCatalog();
     }
 
     /**
@@ -388,7 +382,6 @@ class WorkspaceRowsNonWritingStorageTest extends Unit
         $parameter = $this->originalParameter;
         $parameter['config_location']['data_hub']['write_target']['type'] = 'disabled';
         $this->setParameter($parameter);
-        $this->resetConfigurationCatalog();
         $this->assertFalse(Configuration::getByName(self::CONFIG_NAME)->isWriteable());
     }
 
@@ -403,10 +396,5 @@ class WorkspaceRowsNonWritingStorageTest extends Unit
         $parameters = $property->getValue($container);
         $parameters['pimcore_data_hub'] = $parameter;
         $property->setValue($container, $parameters);
-    }
-
-    private function resetConfigurationCatalog(): void
-    {
-        (new ReflectionProperty(Dao::class, '_config'))->setValue(null, null);
     }
 }
