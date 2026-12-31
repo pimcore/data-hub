@@ -189,6 +189,150 @@ class ApiKeyPlaceholderSecurityTest extends Unit
         );
     }
 
+    public function testSecondAndThirdPathAreReadMaskedAndRestored(): void
+    {
+        $dir = $this->makeDir();
+        $file = $dir . '/rest.yaml';
+        file_put_contents($file, "pimcore_data_hub:\n  configurations:\n    rest:\n      deliverySettings:\n"
+            . "        apikey: ['%env(REST_A)%', 'plainplainplain1234']\n      schema:\n        assets:\n"
+            . "          deliveryUrlSigningKey: '%env(REST_SIGN)%'\n      security:\n        apikey: literalliteral1234\n");
+
+        try {
+            $placeholders = ApiKeyPlaceholderHelper::readAllPlaceholders('rest', $this->storage($dir));
+            $this->assertSame([
+                'deliverySettings.apikey' => ['%env(REST_A)%', 'plainplainplain1234'],
+                'schema.assets.deliveryUrlSigningKey' => ['%env(REST_SIGN)%'],
+            ], $placeholders, 'a literal path is not reported');
+            $this->assertNull(ApiKeyPlaceholderHelper::readPlaceholders('rest', $this->storage($dir)));
+
+            $resolved = [
+                'security' => ['apikey' => 'literalliteral1234'],
+                'deliverySettings' => ['apikey' => ['envsecret12345678', 'plainplainplain1234']],
+                'schema' => ['assets' => ['deliveryUrlSigningKey' => 'signsignsignsign01']],
+            ];
+
+            $masked = ApiKeyPlaceholderHelper::maskAll($resolved, $placeholders);
+            $this->assertSame(['%env(REST_A)%', 'plainplainplain1234'], $masked['deliverySettings']['apikey']);
+            $this->assertSame('%env(REST_SIGN)%', $masked['schema']['assets']['deliveryUrlSigningKey']);
+            $this->assertSame('literalliteral1234', $masked['security']['apikey']);
+            $this->assertStringNotContainsString('envsecret', json_encode($masked));
+            $this->assertStringNotContainsString('signsign', json_encode($masked));
+
+            // saving the resolved values (or the masked ones) writes the placeholders back
+            foreach ([$resolved, $masked] as $data) {
+                $restored = ApiKeyPlaceholderHelper::restoreAll($data, $placeholders, $resolved);
+                $this->assertSame(['%env(REST_A)%', 'plainplainplain1234'], $restored['deliverySettings']['apikey']);
+                $this->assertSame('%env(REST_SIGN)%', $restored['schema']['assets']['deliveryUrlSigningKey']);
+                $this->assertSame('literalliteral1234', $restored['security']['apikey']);
+            }
+        } finally {
+            unlink($file);
+            rmdir($dir);
+        }
+    }
+
+    public function testRegeneratedSigningKeyReplacesThePlaceholderButLiteralKeysStayLiteral(): void
+    {
+        $placeholders = ['schema.assets.deliveryUrlSigningKey' => ['%env(REST_SIGN)%']];
+        $resolved = ['schema' => ['assets' => ['deliveryUrlSigningKey' => 'signsignsignsign01']]];
+        $posted = ['schema' => ['assets' => ['deliveryUrlSigningKey' => 'regeneratedkey000002']]];
+
+        $this->assertSame($posted, ApiKeyPlaceholderHelper::mapPostedAll($posted, $placeholders, $resolved));
+        $this->assertSame($posted, ApiKeyPlaceholderHelper::restoreAll($posted, $placeholders, $resolved));
+
+        $literal = ['deliverySettings' => ['apikey' => ['plainplainplain1234']]];
+        $this->assertSame($literal, ApiKeyPlaceholderHelper::mapPostedAll($literal, [], $literal));
+        $this->assertSame($literal, ApiKeyPlaceholderHelper::restoreAll($literal, [], $literal));
+    }
+
+    public function testPostedMaskedValuesMapToResolvedAndKeepShape(): void
+    {
+        $placeholders = [
+            'deliverySettings.apikey' => ['%env(REST_A)%', 'plainplainplain1234'],
+            'schema.assets.deliveryUrlSigningKey' => ['%env(REST_SIGN)%'],
+        ];
+        $resolved = [
+            'deliverySettings' => ['apikey' => ['envsecret12345678', 'plainplainplain1234']],
+            'schema' => ['assets' => ['deliveryUrlSigningKey' => 'signsignsignsign01']],
+        ];
+        $posted = [
+            'deliverySettings' => ['apikey' => ['%env(REST_A)%', 'plainplainplain1234']],
+            'schema' => ['assets' => ['deliveryUrlSigningKey' => '%env(REST_SIGN)%']],
+        ];
+
+        $this->assertSame($resolved, ApiKeyPlaceholderHelper::mapPostedAll($posted, $placeholders, $resolved));
+    }
+
+    /**
+     * @dataProvider foreignPlaceholderProvider
+     */
+    public function testForeignPlaceholderOnAnyPathIsRefused(array $posted, array $placeholders): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        ApiKeyPlaceholderHelper::mapPostedAll($posted, $placeholders, [
+            'deliverySettings' => ['apikey' => ['envsecret12345678']],
+            'schema' => ['assets' => ['deliveryUrlSigningKey' => 'signsignsignsign01']],
+        ]);
+    }
+
+    public static function foreignPlaceholderProvider(): array
+    {
+        return [
+            'delivery key, file has none' => [
+                ['deliverySettings' => ['apikey' => ['%env(OTHER)%']]], [],
+            ],
+            'delivery key, file declares another one' => [
+                ['deliverySettings' => ['apikey' => ['%env(OTHER)%']]],
+                ['deliverySettings.apikey' => ['%env(REST_A)%']],
+            ],
+            'signing key, file has none' => [
+                ['schema' => ['assets' => ['deliveryUrlSigningKey' => '%env(OTHER)%']]], [],
+            ],
+            'signing key, file declares another one' => [
+                ['schema' => ['assets' => ['deliveryUrlSigningKey' => '%env(OTHER)%']]],
+                ['schema.assets.deliveryUrlSigningKey' => ['%env(REST_SIGN)%']],
+            ],
+            'own placeholder of another path' => [
+                ['schema' => ['assets' => ['deliveryUrlSigningKey' => '%env(REST_A)%']]],
+                ['deliverySettings.apikey' => ['%env(REST_A)%']],
+            ],
+        ];
+    }
+
+    public function testCountMismatchOnSecondPathRefusesAnythingButTheUnchangedList(): void
+    {
+        $placeholders = ['deliverySettings.apikey' => ['%env(REST_A)%']];
+        $resolved = ['deliverySettings' => ['apikey' => ['k1k1k1k1k1k1k1k1', 'k2k2k2k2k2k2k2k2']]];
+
+        $this->assertSame(
+            ['deliverySettings' => ['apikey' => ['%env(REST_A)%']]],
+            ApiKeyPlaceholderHelper::restoreAll($resolved, $placeholders, $resolved)
+        );
+
+        $this->expectException(InvalidArgumentException::class);
+        ApiKeyPlaceholderHelper::restoreAll(
+            ['deliverySettings' => ['apikey' => ['k1k1k1k1k1k1k1k1', 'newplainkey123456']]],
+            $placeholders,
+            $resolved
+        );
+    }
+
+    public function testImportRefusesPlaceholdersOnEveryProtectedPath(): void
+    {
+        foreach ([
+            ['deliverySettings' => ['apikey' => ['%env(X)%']]],
+            ['schema' => ['assets' => ['deliveryUrlSigningKey' => '%env(X)%']]],
+        ] as $configuration) {
+            try {
+                ApiKeyPlaceholderHelper::assertNoPlaceholders($configuration);
+                $this->fail('expected exception');
+            } catch (InvalidArgumentException) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        ApiKeyPlaceholderHelper::assertNoPlaceholders(['deliverySettings' => ['apikey' => ['plainplainplain1234']]]);
+    }
+
     private function makeDir(): string
     {
         $dir = sys_get_temp_dir() . '/dh_placeholder_' . uniqid();
