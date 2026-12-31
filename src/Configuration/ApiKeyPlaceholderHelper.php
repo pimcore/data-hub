@@ -237,15 +237,29 @@ final class ApiKeyPlaceholderHelper
                 $raw,
                 self::normalize(self::getValue($resolvedConfiguration, (string) $path))
             );
+            if ($value === null && $keys === []) {
+                continue;
+            }
             $data = self::setValue($data, (string) $path, self::sameShape($value, $keys));
         }
 
         return $data;
     }
 
+    /**
+     * A single value stays a single value (an empty one stays as it was), a list stays a list.
+     */
     private static function sameShape(mixed $original, array $list): mixed
     {
-        return !is_array($original) && count($list) === 1 ? $list[0] : $list;
+        if (is_array($original)) {
+            return $list;
+        }
+
+        if ($list === []) {
+            return $original;
+        }
+
+        return count($list) === 1 ? $list[0] : $list;
     }
 
     /**

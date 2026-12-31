@@ -194,8 +194,9 @@ class ApiKeyPlaceholderSecurityTest extends Unit
         $dir = $this->makeDir();
         $file = $dir . '/rest.yaml';
         file_put_contents($file, "pimcore_data_hub:\n  configurations:\n    rest:\n      deliverySettings:\n"
-            . "        apikey: ['%env(REST_A)%', 'plainplainplain1234']\n      schema:\n        assets:\n"
-            . "          deliveryUrlSigningKey: '%env(REST_SIGN)%'\n      security:\n        apikey: literalliteral1234\n");
+            . "        apikey: ['%env(REST_A)%', 'plainplainplain1234']\n      schema:\n"
+            . "        assets:\n          deliveryUrlSigningKey: '%env(REST_SIGN)%'\n"
+            . "      security:\n        apikey: literalliteral1234\n");
 
         try {
             $placeholders = ApiKeyPlaceholderHelper::readAllPlaceholders('rest', $this->storage($dir));
@@ -243,6 +244,41 @@ class ApiKeyPlaceholderSecurityTest extends Unit
         $literal = ['deliverySettings' => ['apikey' => ['plainplainplain1234']]];
         $this->assertSame($literal, ApiKeyPlaceholderHelper::mapPostedAll($literal, [], $literal));
         $this->assertSame($literal, ApiKeyPlaceholderHelper::restoreAll($literal, [], $literal));
+    }
+
+    public function testEmptiedOrAbsentScalarSecretIsNeverTurnedIntoAnArray(): void
+    {
+        $placeholders = [
+            'deliverySettings.apikey' => ['%env(REST_A)%'],
+            'schema.assets.deliveryUrlSigningKey' => ['%env(REST_SIGN)%'],
+        ];
+        $resolved = [
+            'deliverySettings' => ['apikey' => ['envsecret12345678']],
+            'schema' => ['assets' => ['deliveryUrlSigningKey' => 'signsignsignsign01']],
+        ];
+
+        foreach (['' => '', 'null' => null] as $label => $empty) {
+            $data = ['schema' => ['assets' => ['deliveryUrlSigningKey' => $empty]]];
+            $restored = ApiKeyPlaceholderHelper::restoreAll($data, ['schema.assets.deliveryUrlSigningKey'
+                => ['%env(REST_SIGN)%']], $resolved);
+            $this->assertSame($empty, $restored['schema']['assets']['deliveryUrlSigningKey'], $label);
+            $this->assertSame(
+                $data,
+                ApiKeyPlaceholderHelper::mapPostedAll($data, $placeholders, $resolved),
+                $label
+            );
+        }
+
+        // absent: nothing is written for the path
+        $this->assertSame([], ApiKeyPlaceholderHelper::restoreAll([], $placeholders, $resolved));
+        $this->assertSame([], ApiKeyPlaceholderHelper::mapPostedAll([], $placeholders, $resolved));
+
+        // an empty list stays a list
+        $posted = ['deliverySettings' => ['apikey' => []]];
+        $this->assertSame(
+            $posted,
+            ApiKeyPlaceholderHelper::restoreAll($posted, ['deliverySettings.apikey' => []], [])
+        );
     }
 
     public function testPostedMaskedValuesMapToResolvedAndKeepShape(): void
