@@ -32,6 +32,12 @@ class Configuration extends AbstractModel
     public const SECURITYCONFIG_AUTH_APIKEY = 'datahub_apikey';
 
     /**
+     * The length of the `configuration` column of the workspace tables: a longer name is cut off there and loses
+     * its workspaces.
+     */
+    public const MAX_NAME_LENGTH = 80;
+
+    /**
      * @var string
      */
     public $type;

@@ -919,6 +919,14 @@ class ConfigProposalToolsTest extends Unit
         $this->assertStringStartsWith('"-orders" cannot name a configuration', $this->payload($result, true)['error']);
     }
 
+    public function testANewConfigurationNameCannotExceedTheWorkspaceColumn(): void
+    {
+        $result = $this->tools($this->admin())
+            ->propose(new RecordingConfigPolicy(), self::TOOL, str_repeat('a', 81), ['general' => []], null);
+
+        $this->assertStringContainsString('at most 80 characters', $this->payload($result, true)['error']);
+    }
+
     public function testANameAnotherAdapterUsesCannotBeProposed(): void
     {
         $this->stored->put($this->configuration('products', ['general' => ['active' => true]], 'graphql'));

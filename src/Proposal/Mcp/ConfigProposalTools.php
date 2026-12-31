@@ -360,8 +360,9 @@ final readonly class ConfigProposalTools
         if (!ConfigDocument::isValidName($name)) {
             return sprintf(
                 '"%s" cannot name a configuration: use letters, digits, "-" and "_", starting with a '
-                . 'letter or digit.',
+                . 'letter or digit, and at most %d characters.',
                 $name,
+                Configuration::MAX_NAME_LENGTH,
             );
         }
 
