@@ -67,7 +67,7 @@ final class Areablock extends Base
                 foreach ($editables as $editableType => $listByType) {
                     foreach ($listByType as $editableData) {
                         $editableData['_editableName'] = $editableName . ':' . ($idx + 1) . '.' . $editableData['_editableName'];
-                        $editableData['_editableName'] = $editableType;
+                        $editableData['_editableType'] = $editableType;
                         $typeDefinition = $typeCache[$editableType];
                         $processor = $typeDefinition['processor'];
                         call_user_func_array($processor, [$document, $editableData, $args, $context, $info]);
