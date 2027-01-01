@@ -303,6 +303,9 @@ class ConfigDocumentTest extends Unit
         $this->assertFalse(ConfigDocument::isValidName('-feed'));
         $this->assertFalse(ConfigDocument::isValidName('bad name'));
         $this->assertFalse(ConfigDocument::isValidName('über'));
+        // the workspace tables hold the name in a column of 80 characters
+        $this->assertTrue(ConfigDocument::isValidName(str_repeat('a', 80)));
+        $this->assertFalse(ConfigDocument::isValidName(str_repeat('a', 81)));
     }
 
     public function testNormalizedIgnoresKeyOrderButKeepsListOrderAndTypes(): void

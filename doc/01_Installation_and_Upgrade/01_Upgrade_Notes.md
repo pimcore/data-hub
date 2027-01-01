@@ -21,6 +21,14 @@ removed when their folder is deleted or when their path cannot be resolved on sa
 configuration and match nothing. GraphQL configurations still drop them. Workspace lists that were emptied this way
 before the update cannot be restored automatically: check the workspaces of these configurations and restore them by
 hand.
+- [Configuration] A configuration name is limited to 80 characters (the length of the `configuration` column of the
+workspace tables). Studio add, clone and import refuse a longer name with the error `The configuration name must not
+exceed 80 characters`, and a new configuration proposed through MCP needs a name of at most 80 characters. Before, a
+longer name was accepted and its workspaces were stored under the cut-off name, so the configuration had none. A
+migration widens the column to 80 characters on installations that still have the narrower one (50 characters, from
+Data Hub versions below 1.1); run `bin/console doctrine:migrations:migrate --prefix=Pimcore\\Bundle\\DataHubBundle\\Migrations`.
+Existing configurations with a name longer than the column keep working, but their workspaces were cut off: after the
+migration, save such a configuration again with its workspaces to store them under the full name.
 
 ## Upgrade to 2026.4.0
 - [GraphQL] The `domain` argument of `getTranslation` only accepts translation domains registered in

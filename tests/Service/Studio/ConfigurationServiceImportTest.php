@@ -84,6 +84,52 @@ class ConfigurationServiceImportTest extends Unit
         $this->addToAssertionCount(1);
     }
 
+    public function testImportRejectsNameLongerThanTheWorkspaceColumn(): void
+    {
+        $importData = ['type' => 'graphql', 'path' => '', 'name' => str_repeat('a', 81), 'configuration' => []];
+
+        // Through the validator the import runs: the length is checked before the name lookup needs a kernel.
+        $this->assertNameTooLong(fn () => $this->validate($importData, 'validateUploadedConfigurationData'));
+    }
+
+    /**
+     * @dataProvider namesLongerThanTheColumnProvider
+     */
+    public function testNewConfigurationNameLongerThanTheColumnIsRejected(string $name): void
+    {
+        $this->assertNameTooLong(fn () => $this->validateName($name));
+    }
+
+    /**
+     * @dataProvider namesWithinTheColumnProvider
+     */
+    public function testNewConfigurationNameWithinTheColumnIsAccepted(string $name): void
+    {
+        $this->validateName($name);
+
+        $this->addToAssertionCount(1);
+    }
+
+    public static function namesLongerThanTheColumnProvider(): array
+    {
+        return [
+            '81 characters' => [str_repeat('a', 81)],
+            // the column counts characters, not bytes
+            '81 multibyte characters' => [str_repeat('ü', 81)],
+            '88 characters' => [str_repeat('x', 88)],
+        ];
+    }
+
+    public static function namesWithinTheColumnProvider(): array
+    {
+        return [
+            'one character' => ['a'],
+            '80 characters' => [str_repeat('a', 80)],
+            // 80 characters, but 160 bytes
+            '80 multibyte characters' => [str_repeat('ü', 80)],
+        ];
+    }
+
     public static function acceptedFieldsProvider(): array
     {
         $valid = ['type' => 'graphql', 'path' => '', 'name' => 'pme', 'configuration' => []];
@@ -186,6 +232,33 @@ class ConfigurationServiceImportTest extends Unit
     private static function withSections(array $sections): array
     {
         return ['type' => 'graphql', 'path' => '', 'name' => 'pme', 'configuration' => $sections];
+    }
+
+    private function assertNameTooLong(callable $call): void
+    {
+        $exception = null;
+
+        try {
+            $call();
+        } catch (ValidationFailedException $e) {
+            $exception = $e;
+        }
+
+        $this->assertInstanceOf(ValidationFailedException::class, $exception);
+        $this->assertSame('data-hub.config-name-too-long', $exception->getErrorKey());
+        $this->assertSame(422, $exception->getStatusCode());
+        $this->assertStringContainsString('80', $exception->getMessage());
+    }
+
+    /**
+     * Add, clone and import call this before the name lookup, which needs a kernel and the stored configurations.
+     */
+    private function validateName(string $name): void
+    {
+        $service = (new \ReflectionClass(ConfigurationService::class))->newInstanceWithoutConstructor();
+
+        (new \ReflectionMethod(ConfigurationService::class, 'ensureNameFitsTheWorkspaceColumn'))
+            ->invoke($service, $name);
     }
 
     /**

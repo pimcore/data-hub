@@ -29,6 +29,8 @@ use InvalidArgumentException;
 use function is_array;
 use function is_bool;
 use function ksort;
+use function mb_strlen;
+use Pimcore\Bundle\DataHubBundle\Configuration;
 use function preg_match;
 use const SORT_STRING;
 use function sprintf;
@@ -62,7 +64,8 @@ final class ConfigDocument
 
     public static function isValidName(string $name): bool
     {
-        return preg_match('/^[[:alnum:]][[:alnum:]_-]*$/', $name) === 1;
+        return mb_strlen($name, 'UTF-8') <= Configuration::MAX_NAME_LENGTH
+            && preg_match('/^[[:alnum:]][[:alnum:]_-]*$/', $name) === 1;
     }
 
     /**

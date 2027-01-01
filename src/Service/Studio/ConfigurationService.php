@@ -137,6 +137,7 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
 
         $this->checkCreatePermission($type);
 
+        $this->ensureNameFitsTheWorkspaceColumn($name);
         $this->ensureConfigDoesNotExist($name);
 
         $config = new Configuration($type, $path, $name);
@@ -168,6 +169,7 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
             'Cannot clone configuration as configurations are not writeable.'
         );
 
+        $this->ensureNameFitsTheWorkspaceColumn($name);
         $this->ensureConfigDoesNotExist($name);
         $originalConfig = $this->fetchConfiguration($originalName);
 
@@ -406,6 +408,23 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
         return $configuration;
     }
 
+    /**
+     * The workspace tables store the name in a column of Configuration::MAX_NAME_LENGTH characters and cut a longer
+     * name off silently: the configuration then finds none of its workspaces, and one named like the cut-off name
+     * finds them (and deletes them on its next save).
+     *
+     * @throws ValidationFailedException
+     */
+    private function ensureNameFitsTheWorkspaceColumn(string $name): void
+    {
+        if (mb_strlen($name, 'UTF-8') > Configuration::MAX_NAME_LENGTH) {
+            throw new ValidationFailedException(
+                message: 'The configuration name must not exceed ' . Configuration::MAX_NAME_LENGTH . ' characters.',
+                errorKey: 'data-hub.config-name-too-long'
+            );
+        }
+    }
+
     private function ensureConfigDoesNotExist(string $name): void
     {
         $configuration = Configuration::getByName($name);
@@ -618,6 +637,7 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
 
         $this->validateImportFieldTypes($importData);
 
+        $this->ensureNameFitsTheWorkspaceColumn($name);
         $this->ensureConfigDoesNotExist($name);
 
         if (!$this->adapterAvailabilityService->isEnabled($type)) {
