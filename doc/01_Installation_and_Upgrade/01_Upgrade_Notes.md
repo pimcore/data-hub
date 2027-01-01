@@ -21,6 +21,10 @@ removed when their folder is deleted or when their path cannot be resolved on sa
 configuration and match nothing. GraphQL configurations still drop them. Workspace lists that were emptied this way
 before the update cannot be restored automatically: check the workspaces of these configurations and restore them by
 hand.
+- [Configuration] The Studio routes `GET /config/{name}` and `PUT /config/{name}` of the Data Hub bundle only serve
+GraphQL configurations. For a configuration of another adapter (e.g. Simple REST, webhooks, file export) they answer 404
+instead of returning or saving it in the GraphQL shape. Clients that read or save such a configuration through these
+routes must use the API of the adapter that owns it. Listing, cloning, exporting, importing and deleting are unchanged.
 
 ## Upgrade to 2026.4.0
 - [GraphQL] The `domain` argument of `getTranslation` only accepts translation domains registered in

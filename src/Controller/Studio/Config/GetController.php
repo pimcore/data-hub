@@ -40,7 +40,8 @@ final class GetController extends AbstractApiController
 
     public function __construct(
         SerializerInterface $serializer,
-        private readonly ConfigurationServiceInterface $configurationService
+        private readonly ConfigurationServiceInterface $configurationService,
+        private readonly GraphQlConfigurationGuard $graphQlConfigurationGuard
     ) {
         parent::__construct($serializer);
     }
@@ -76,6 +77,8 @@ final class GetController extends AbstractApiController
     ])]
     public function getConfiguration(string $name): JsonResponse
     {
+        $this->graphQlConfigurationGuard->ensureGraphQl($name);
+
         return $this->jsonResponse(
             $this->configurationService->getConfiguration($name)
         );
