@@ -107,7 +107,7 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
         $configuration = $this->fetchConfiguration($name);
         $config = $this->normalizeConfigurationSchema($configuration->getConfiguration());
         $config = $this->processSpecialEntities($config);
-        $config = ApiKeyPlaceholderHelper::mask($config, ApiKeyPlaceholderHelper::readPlaceholders($name));
+        $config = ApiKeyPlaceholderHelper::maskAll($config, ApiKeyPlaceholderHelper::readAllPlaceholders($name));
 
         $configuration->setConfiguration($config);
 
@@ -224,9 +224,9 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
         $configuration = $this->fetchConfiguration($name);
 
         $exportData = clone $configuration;
-        $exportData->configuration = ApiKeyPlaceholderHelper::mask(
+        $exportData->configuration = ApiKeyPlaceholderHelper::maskAll(
             $exportData->configuration ?? [],
-            ApiKeyPlaceholderHelper::readPlaceholders($configuration->getName())
+            ApiKeyPlaceholderHelper::readAllPlaceholders($configuration->getName())
         );
         $data = json_decode(
             json_encode($exportData, JSON_THROW_ON_ERROR),
@@ -279,15 +279,13 @@ final readonly class ConfigurationService implements ConfigurationServiceInterfa
         }
 
         $configuration = $this->configurationDehydrator->dehydrate($configuration);
-        if (isset($configuration['security']['apikey'])) {
-            $configuration['security']['apikey'] = $this->runApiKeyCheck(
-                static fn () => ApiKeyPlaceholderHelper::mapPosted(
-                    ApiKeyPlaceholderHelper::normalize($configuration['security']['apikey']),
-                    ApiKeyPlaceholderHelper::readPlaceholders($name),
-                    ApiKeyPlaceholderHelper::normalize($config->getSecurityConfig()['apikey'] ?? null)
-                )
-            );
-        }
+        $configuration = $this->runApiKeyCheck(
+            static fn () => ApiKeyPlaceholderHelper::mapPostedAll(
+                $configuration,
+                ApiKeyPlaceholderHelper::readAllPlaceholders($name),
+                $config->getConfiguration() ?? []
+            )
+        );
         $this->validateApiKeys($configuration);
         $configuration['general']['modificationDate'] = time();
 

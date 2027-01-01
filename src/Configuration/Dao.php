@@ -97,19 +97,16 @@ final class Dao extends Model\Dao\PimcoreLocationAwareConfigDao
     private function restoreApiKeyPlaceholders(array $data): array
     {
         $source = $this->apiKeyPlaceholderSource ?? $this->model->getName();
-        $raw = ApiKeyPlaceholderHelper::readPlaceholders($source, $this->storageConfig);
-        if ($raw === null) {
+        $placeholders = ApiKeyPlaceholderHelper::readAllPlaceholders($source, $this->storageConfig);
+        if ($placeholders === []) {
             return $data;
         }
 
-        $value = $data['security']['apikey'] ?? null;
-        $resolved = ApiKeyPlaceholderHelper::normalize(
-            $this->containerConfigurations[$source]['security']['apikey'] ?? null
+        return ApiKeyPlaceholderHelper::restoreAll(
+            $data,
+            $placeholders,
+            $this->containerConfigurations[$source] ?? []
         );
-        $keys = ApiKeyPlaceholderHelper::restore(ApiKeyPlaceholderHelper::normalize($value), $raw, $resolved);
-        $data['security']['apikey'] = !is_array($value) && count($keys) === 1 ? $keys[0] : $keys;
-
-        return $data;
     }
 
     /**

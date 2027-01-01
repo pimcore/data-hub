@@ -13,7 +13,8 @@ Request data (Studio update and import) can no longer set an API key containing 
 configuration's own placeholders; it is refused with the error `environment placeholders can only be set in the
 configuration file`. Importing an export of a configuration with env-backed API keys is therefore refused for that key:
 replace the placeholder with a key, or set the placeholder in the YAML file. The API key minimum-length error no longer
-contains the key.
+contains the key. The same applies to the other secrets a configuration of any adapter type can hold: the
+`deliverySettings.apikey` list and the `schema.assets.deliveryUrlSigningKey` value of a Simple REST configuration.
 
 ### GraphQL
 - [General] Reading an unpublished data object or document is now answered like reading one that does not exist, and
