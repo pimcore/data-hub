@@ -12,6 +12,9 @@
 
 namespace Pimcore\Bundle\DataHubBundle\Service;
 
+use GraphQL\Error\SyntaxError;
+use GraphQL\Language\AST\OperationDefinitionNode;
+use GraphQL\Language\Parser;
 use Pimcore\Bundle\DataHubBundle\Event\GraphQL\Model\OutputCachePreLoadEvent;
 use Pimcore\Bundle\DataHubBundle\Event\GraphQL\Model\OutputCachePreSaveEvent;
 use Pimcore\Bundle\DataHubBundle\Event\GraphQL\OutputCacheEvents;
@@ -62,11 +65,10 @@ class OutputCacheService implements OutputCacheServiceInterface
      */
     public function load(Request $request)
     {
-        if (!$this->useCache($request)) {
+        $cacheKey = $this->computeKey($request);
+        if ($cacheKey === null || !$this->useCache($request)) {
             return null;
         }
-
-        $cacheKey = $this->computeKey($request);
 
         return $this->loadFromCache($cacheKey);
     }
@@ -77,11 +79,10 @@ class OutputCacheService implements OutputCacheServiceInterface
      */
     public function save(Request $request, JsonResponse $response, $extraTags = []): void
     {
-        if ($this->useCache($request)) {
+        $cacheKey = $this->computeKey($request);
+        if ($cacheKey !== null && $this->useCache($request)) {
             $clientname = $request->attributes->getString('clientname');
             $extraTags = array_merge(['output', 'datahub', $clientname], $extraTags);
-
-            $cacheKey = $this->computeKey($request);
 
             $event = new OutputCachePreSaveEvent($request, $response);
             $this->eventDispatcher->dispatch($event, OutputCacheEvents::PRE_SAVE);
@@ -114,14 +115,47 @@ class OutputCacheService implements OutputCacheServiceInterface
         Logger::debug('Saved to cache! Ret: ' . print_r($ret, true));
     }
 
-    private function computeKey(Request $request): string
+    /**
+     * Returns the cache key of the request, or null when the request must not be cached: anything but a JSON
+     * document (e.g. multipart uploads), documents that cannot be parsed and documents containing a mutation.
+     */
+    private function computeKey(Request $request): ?string
     {
+        $contentType = $request->headers->get('content-type') ?? '';
+        if (mb_stripos($contentType, 'multipart/form-data') !== false) {
+            return null;
+        }
+
+        $input = json_decode($request->getContent());
+        if (!$input instanceof \stdClass || !$this->isQueryOnly($input->query ?? null)) {
+            return null;
+        }
+
         $clientname = $request->attributes->getString('clientname');
 
-        $input = json_decode($request->getContent(), true);
-        $input = print_r($input, true);
+        // json_encode keeps the types of the values, so 1, "1" and true result in different keys
+        return md5('output_' . $clientname . json_encode($input));
+    }
 
-        return md5('output_' . $clientname . $input);
+    private function isQueryOnly(mixed $query): bool
+    {
+        if (!is_string($query) || $query === '') {
+            return false;
+        }
+
+        try {
+            $document = Parser::parse($query, ['noLocation' => true]);
+        } catch (SyntaxError) {
+            return false;
+        }
+
+        foreach ($document->definitions as $definition) {
+            if ($definition instanceof OperationDefinitionNode && $definition->operation !== 'query') {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function useCache(Request $request): bool

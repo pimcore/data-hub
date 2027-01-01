@@ -158,4 +158,101 @@ class OutputCacheServiceTest extends Unit
         $this->assertTrue(\Pimcore::inDebugMode());
         $this->assertEquals(null, $cacheItem);
     }
+
+    public function testMultipartRequestIsNeverCached()
+    {
+        $request = Request::create('/api', 'POST', [], [], [], [], "--b\r\nContent-Disposition: form-data; name=\"operations\"\r\n\r\n{}\r\n--b--");
+        $request->headers->set('Content-Type', 'multipart/form-data; boundary=b');
+
+        $this->sut->expects($this->never())->method('loadFromCache');
+        $this->sut->expects($this->never())->method('saveToCache');
+
+        $this->assertNull($this->sut->load($request));
+        $this->sut->save($request, new JsonResponse(['data' => 123]));
+    }
+
+    public function testRequestWithoutJsonBodyIsNeverCached()
+    {
+        $request = Request::create('/api', 'GET');
+
+        $this->sut->expects($this->never())->method('loadFromCache');
+        $this->sut->expects($this->never())->method('saveToCache');
+
+        $this->assertNull($this->sut->load($request));
+        $this->sut->save($request, new JsonResponse(['data' => 123]));
+    }
+
+    /**
+     * @dataProvider uncacheableQueryProvider
+     */
+    public function testMutationsAndInvalidDocumentsAreNeverCached(string $query)
+    {
+        $request = $this->jsonRequest(['query' => $query]);
+
+        $this->sut->expects($this->never())->method('loadFromCache');
+        $this->sut->expects($this->never())->method('saveToCache');
+
+        $this->assertNull($this->sut->load($request));
+        $this->sut->save($request, new JsonResponse(['data' => 123]));
+    }
+
+    public static function uncacheableQueryProvider(): array
+    {
+        return [
+            'mutation' => ['mutation { createAsset(path: "/a", filename: "b.txt") { success } }'],
+            'anonymous mutation operation only' => ['mutation { x }'],
+            'query and mutation' => ['query Q { a } mutation M { b }'],
+            'syntax error' => ['{ a'],
+            'empty' => [''],
+        ];
+    }
+
+    public function testQueryWithOperationNameIsCached()
+    {
+        $this->sut->expects($this->once())->method('saveToCache');
+
+        $this->sut->save($this->jsonRequest(['query' => 'query Q { a }', 'operationName' => 'Q']), new JsonResponse([]));
+    }
+
+    public function testValuesOfDifferentTypesResultInDifferentKeys()
+    {
+        $keys = [];
+        $this->sut->method('loadFromCache')->willReturnCallback(function ($key) use (&$keys) {
+            $keys[] = $key;
+
+            return null;
+        });
+
+        $variants = [1, '1', true, false, null, '', 0, '0', [], 1.5];
+        foreach ($variants as $value) {
+            $this->sut->load($this->jsonRequest(['query' => 'query Q($id: ID) { a(id: $id) }', 'variables' => ['id' => $value]]));
+        }
+
+        $this->assertCount(count($variants), $keys);
+        $this->assertCount(count($variants), array_unique($keys));
+    }
+
+    public function testSameRequestResultsInSameKey()
+    {
+        $keys = [];
+        $this->sut->method('loadFromCache')->willReturnCallback(function ($key) use (&$keys) {
+            $keys[] = $key;
+
+            return null;
+        });
+
+        $this->sut->load($this->jsonRequest(['query' => '{ a }', 'variables' => ['id' => 1]]));
+        $this->sut->load($this->jsonRequest(['query' => '{ a }', 'variables' => ['id' => 1]]));
+
+        $this->assertCount(2, $keys);
+        $this->assertSame($keys[0], $keys[1]);
+    }
+
+    private function jsonRequest(array $payload): Request
+    {
+        $request = Request::create('/api', 'POST', [], [], [], [], json_encode($payload));
+        $request->headers->set('Content-Type', 'application/json');
+
+        return $request;
+    }
 }
