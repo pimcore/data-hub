@@ -31,7 +31,8 @@ class ClassificationstoreAddedTypesTest extends Unit
     private const IDENTIFIER_GROUP = 'datahub_added_types_group';
 
     private const TYPES = [
-        'input', 'geopoint', 'geobounds', 'geopolygon', 'geopolyline', 'link', 'image', 'hotspotimage', 'imageGallery', 'video',
+        'input', 'geopoint', 'geobounds', 'geopolygon', 'geopolyline', 'link',
+        'image', 'hotspotimage', 'imageGallery', 'video',
         'manyToOneRelation', 'manyToManyRelation', 'manyToManyObjectRelation',
     ];
 

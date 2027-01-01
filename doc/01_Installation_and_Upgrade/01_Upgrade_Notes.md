@@ -7,7 +7,8 @@ description: Breaking changes and migration steps per release.
 
 ## Upgrade to 2026.4.1
 - [GraphQL] Image inputs of mutations refuse an asset id that is not the id of an image asset, instead of storing no
-image. This covers the data object `image` and `imageGallery` fields (every entry of the gallery), the image editable
+image. This covers the data object `image` and `imageGallery` fields (every entry of the gallery; an entry with
+`id: null` is refused too, it was skipped before), the image editable
 of document mutations and the Classification Store keys of the types `image`, `hotspotimage` and `imageGallery`. Before,
 such an id removed the image already stored (the gallery entry was dropped, a replaced gallery ended up empty) and the
 mutation answered `success: true`; a document image editable stored a non-image asset as it was. Now the mutation
@@ -60,7 +61,7 @@ rejected with the error `Unknown translation domain` instead of resolving to an 
 unless the not allowed policy was `NOT_ALLOWED_POLICY_EXCEPTION`. With the default `NOT_ALLOWED_POLICY_NULL` the denial
 is now applied too: the element is treated like one denied by the workspaces (omitted from lists, `success: false` for
 mutations, `null` from `getAsset`/`getDocument`, an error from `getObject`; a denied image of an image editable in a
-document create or update is cleared without failing the mutation). Projects that register a denying listener and
+document create or update is cleared without failing the mutation; since 2026.4.1 it is refused, see above). Projects that register a denying listener and
 relied on the denial being ignored see elements disappear. A listener still cannot grant access that the workspaces
 deny.
 
