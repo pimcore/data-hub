@@ -31,7 +31,8 @@ class ClassificationstoreAddedTypesTest extends Unit
     private const IDENTIFIER_GROUP = 'datahub_added_types_group';
 
     private const TYPES = [
-        'input', 'geopoint', 'geobounds', 'geopolygon', 'geopolyline', 'link', 'image', 'video',
+        'input', 'geopoint', 'geobounds', 'geopolygon', 'geopolyline', 'link',
+        'image', 'hotspotimage', 'imageGallery', 'video',
         'manyToOneRelation', 'manyToManyRelation', 'manyToManyObjectRelation',
     ];
 
@@ -218,5 +219,91 @@ class ClassificationstoreAddedTypesTest extends Unit
 
         $this->assertFalse($result['success']);
         $this->assertStringContainsString('does not exist', $result['message']);
+    }
+
+    /**
+     * @dataProvider imageTypes
+     */
+    public function testAnImageThatDoesNotResolveIsRefusedInsteadOfClearingTheSlot(string $type): void
+    {
+        $object = $this->prepare($type);
+        $asset = $this->createAsset();
+        $text = new Asset\Text();
+        $text->setFilename('dh-cs-' . uniqid() . '.txt');
+        $text->setParent(Asset::getById(1));
+        $text->setData('not an image');
+        $text->save();
+        $this->assets[] = $text;
+
+        $this->assertTrue($this->write($object, $this->imageValue($type, [$asset->getId()]))['success']);
+
+        foreach ([99999999, $text->getId()] as $id) {
+            $result = $this->write($object, $this->imageValue($type, [$asset->getId(), $id]));
+
+            $this->assertFalse($result['success']);
+            $this->assertStringContainsString('not found', $result['message']);
+        }
+
+        $this->assertSame($asset->getId(), $this->storedImageIds($type, $object)[0]);
+    }
+
+    /**
+     * @dataProvider imageTypes
+     */
+    public function testANullImageStillClearsTheSlot(string $type): void
+    {
+        $object = $this->prepare($type);
+        $asset = $this->createAsset();
+        $this->assertTrue($this->write($object, $this->imageValue($type, [$asset->getId()]))['success']);
+
+        $result = $this->write($object, null);
+
+        $this->assertTrue($result['success'], $result['message']);
+        $this->assertSame([], $this->storedImageIds($type, $object));
+    }
+
+    /**
+     * @dataProvider imageTypes
+     */
+    public function testAnImageOfEveryImageTypeRoundTrips(string $type): void
+    {
+        $object = $this->prepare($type);
+        $asset = $this->createAsset();
+
+        $result = $this->write($object, $this->imageValue($type, [$asset->getId()]));
+
+        $this->assertTrue($result['success'], $result['message']);
+        $this->assertSame([$asset->getId()], $this->storedImageIds($type, $object));
+    }
+
+    public static function imageTypes(): array
+    {
+        return ['image' => ['image'], 'hotspotimage' => ['hotspotimage'], 'imageGallery' => ['imageGallery']];
+    }
+
+    /**
+     * @param int[] $ids
+     */
+    private function imageValue(string $type, array $ids): array
+    {
+        $items = array_map(static fn (int $id) => ['id' => $id], $ids);
+
+        return $type === 'imageGallery' ? $items : $items[count($items) - 1];
+    }
+
+    /**
+     * @return int[]
+     */
+    private function storedImageIds(string $type, Concrete $object): array
+    {
+        $stored = $this->stored($object);
+
+        if ($type === 'imageGallery') {
+            return array_map(static fn ($item) => $item->getImage()?->getId(), $stored?->getItems() ?? []);
+        }
+
+        $image = $stored instanceof Asset ? $stored : $stored?->getImage();
+
+        return $image === null ? [] : [$image->getId()];
     }
 }

@@ -6,6 +6,17 @@ description: Breaking changes and migration steps per release.
 # Upgrade Notes
 
 ## Upgrade to 2026.4.1
+- [GraphQL] Image inputs of mutations refuse an asset id that is not the id of an image asset, instead of storing no
+image. This covers the data object `image` and `imageGallery` fields (every entry of the gallery; an entry with
+`id: null` is refused too, it was skipped before), the image editable
+of document mutations and the Classification Store keys of the types `image`, `hotspotimage` and `imageGallery`. Before,
+such an id removed the image already stored (the gallery entry was dropped, a replaced gallery ended up empty) and the
+mutation answered `success: true`; a document image editable stored a non-image asset as it was. Now the mutation
+answers `success: false` for objects and a GraphQL error for documents, with the message `Image asset with id <id> not
+found. Nothing was saved.`, and nothing is saved. An image asset that the endpoint's workspaces do not allow to read is
+refused the same way by the document image editable, where it was cleared before, so the answer does not tell it from an
+unknown id. `null` still clears the field. Clients that sent stale ids and relied on the success answer have to send
+`null` to clear an image.
 - [GraphQL] Renderlet editable targets outside the endpoint's workspace now resolve to `null`, including the
 renderlet's `id`, `type` and `subtype`.
 - [Configuration] API keys declared as `%env(...)%` placeholders in a configuration's YAML file (in the write target
@@ -50,7 +61,7 @@ rejected with the error `Unknown translation domain` instead of resolving to an 
 unless the not allowed policy was `NOT_ALLOWED_POLICY_EXCEPTION`. With the default `NOT_ALLOWED_POLICY_NULL` the denial
 is now applied too: the element is treated like one denied by the workspaces (omitted from lists, `success: false` for
 mutations, `null` from `getAsset`/`getDocument`, an error from `getObject`; a denied image of an image editable in a
-document create or update is cleared without failing the mutation). Projects that register a denying listener and
+document create or update is cleared without failing the mutation; since 2026.4.1 it is refused, see above). Projects that register a denying listener and
 relied on the denial being ignored see elements disappear. A listener still cannot grant access that the workspaces
 deny.
 

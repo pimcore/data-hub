@@ -13,8 +13,9 @@
 namespace Pimcore\Bundle\DataHubBundle\GraphQL\DocumentElementInputProcessor;
 
 use GraphQL\Type\Definition\ResolveInfo;
+use Pimcore\Bundle\DataHubBundle\GraphQL\Exception\ClientSafeException;
+use Pimcore\Bundle\DataHubBundle\GraphQL\ImageAssetResolver;
 use Pimcore\Bundle\DataHubBundle\WorkspaceHelper;
-use Pimcore\Model\Asset;
 use Pimcore\Model\Document\PageSnippet;
 
 /**
@@ -33,8 +34,8 @@ final class Image extends Base
         $dataFromEditMode = [];
 
         $assetId = $newValue['id'];
-        $asset = Asset::getById($assetId);
-        if (WorkspaceHelper::checkPermission($asset, 'read')) {
+        if ($assetId !== null) {
+            $this->assertReadableImage($assetId);
             $dataFromEditMode['id'] = $assetId;
         }
 
@@ -55,6 +56,27 @@ final class Image extends Base
             $document->setElement($editableName, $editable);
         } else {
             $document->setEditable($editable);
+        }
+    }
+
+    /**
+     * An asset that is not an image, does not exist or may not be read is refused with one and the same message,
+     * so the answer does not tell them apart, and the editable keeps its current image.
+     *
+     * @throws ClientSafeException
+     */
+    private function assertReadableImage(mixed $assetId): void
+    {
+        $asset = ImageAssetResolver::resolve($assetId);
+
+        try {
+            $readable = WorkspaceHelper::checkPermission($asset, 'read');
+        } catch (ClientSafeException) {
+            $readable = false;
+        }
+
+        if (!$readable) {
+            throw ImageAssetResolver::notFound($assetId);
         }
     }
 }

@@ -14,9 +14,9 @@ namespace Pimcore\Bundle\DataHubBundle\GraphQL\DataObjectInputProcessor;
 
 use GraphQL\Error\UserError;
 use GraphQL\Type\Definition\ResolveInfo;
+use Pimcore\Bundle\DataHubBundle\GraphQL\ImageAssetResolver;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Service;
 use Pimcore\Bundle\DataHubBundle\PimcoreDataHubBundle;
-use Pimcore\Model\Asset;
 use Pimcore\Model\DataObject\Concrete;
 use Pimcore\Model\DataObject\Fieldcollection\Data\AbstractData;
 
@@ -48,14 +48,7 @@ final class Image extends Base
         }
 
         Service::setValue($object, $attribute, function ($container, $setter) use ($newValue) {
-            $image = null;
-
-            if (isset($newValue['id'])) {
-                $asset = Asset::getById($newValue['id']);
-                if ($asset instanceof Asset\Image) {
-                    $image = $asset;
-                }
-            }
+            $image = isset($newValue['id']) ? ImageAssetResolver::resolve($newValue['id']) : null;
 
             return $container->$setter($image);
         });

@@ -13,6 +13,7 @@
 namespace Pimcore\Bundle\DataHubBundle\GraphQL\DataObjectInputProcessor;
 
 use GraphQL\Type\Definition\ResolveInfo;
+use Pimcore\Bundle\DataHubBundle\GraphQL\ImageAssetResolver;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Service;
 use Pimcore\Model\DataObject\Concrete;
 use Pimcore\Model\DataObject\Data\Hotspotimage;
@@ -61,8 +62,7 @@ final class ImageGallery extends Base
 
             if (is_array($newValue['images'])) {
                 foreach ($newValue['images'] as $imageValue) {
-                    $hotspotImage = new Hotspotimage($imageValue['id']);
-                    $hotspotImages[] = $hotspotImage;
+                    $hotspotImages[] = new Hotspotimage(ImageAssetResolver::resolve($imageValue['id'] ?? null));
                 }
 
                 $newGallery = new \Pimcore\Model\DataObject\Data\ImageGallery($hotspotImages);
