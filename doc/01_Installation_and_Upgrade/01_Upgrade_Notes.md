@@ -6,6 +6,16 @@ description: Breaking changes and migration steps per release.
 # Upgrade Notes
 
 ## Upgrade to 2026.4.1
+- [GraphQL] Image inputs of mutations refuse an asset id that is not the id of an image asset, instead of storing no
+image. This covers the data object `image` and `imageGallery` fields (every entry of the gallery), the image editable
+of document mutations and the Classification Store keys of the types `image`, `hotspotimage` and `imageGallery`. Before,
+such an id removed the image already stored (the gallery entry was dropped, a replaced gallery ended up empty) and the
+mutation answered `success: true`; a document image editable stored a non-image asset as it was. Now the mutation
+answers `success: false` for objects and a GraphQL error for documents, with the message `Image asset with id <id> not
+found. Nothing was saved.`, and nothing is saved. An image asset that the endpoint's workspaces do not allow to read is
+refused the same way by the document image editable, where it was cleared before, so the answer does not tell it from an
+unknown id. `null` still clears the field. Clients that sent stale ids and relied on the success answer have to send
+`null` to clear an image.
 - [GraphQL] Renderlet editable targets outside the endpoint's workspace now resolve to `null`, including the
 renderlet's `id`, `type` and `subtype`.
 - [Configuration] API keys declared as `%env(...)%` placeholders in a configuration's YAML file (in the write target

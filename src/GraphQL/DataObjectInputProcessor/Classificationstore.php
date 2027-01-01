@@ -15,9 +15,13 @@ namespace Pimcore\Bundle\DataHubBundle\GraphQL\DataObjectInputProcessor;
 use GraphQL\Type\Definition\ResolveInfo;
 use Pimcore\Bundle\DataHubBundle\GraphQL\ClassificationstoreType\QualifiedValueReader;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Exception\ClientSafeException;
+use Pimcore\Bundle\DataHubBundle\GraphQL\ImageAssetResolver;
 use Pimcore\Model\DataObject\AbstractObject;
 use Pimcore\Model\DataObject\ClassDefinition\Data\Classificationstore as ClassificationstoreDefinition;
 use Pimcore\Model\DataObject\ClassDefinition\Data\DateRange as DateRangeDefinition;
+use Pimcore\Model\DataObject\ClassDefinition\Data\Hotspotimage as HotspotimageDefinition;
+use Pimcore\Model\DataObject\ClassDefinition\Data\Image as ImageDefinition;
+use Pimcore\Model\DataObject\ClassDefinition\Data\ImageGallery as ImageGalleryDefinition;
 use Pimcore\Model\DataObject\ClassDefinition\Data\NumericRange as NumericRangeDefinition;
 use Pimcore\Model\DataObject\ClassDefinition\Data\QuantityValueRange as QuantityValueRangeDefinition;
 use Pimcore\Model\DataObject\ClassDefinition\Data\Relations\AbstractRelations;
@@ -78,6 +82,9 @@ final class Classificationstore extends Base
         DateRangeDefinition::class => 'prepareDateRange',
         UserDefinition::class => 'prepareUser',
         TableDefinition::class => 'prepareTable',
+        ImageDefinition::class => 'prepareImage',
+        HotspotimageDefinition::class => 'prepareImage',
+        ImageGalleryDefinition::class => 'prepareImage',
     ];
 
     /**
@@ -538,6 +545,34 @@ final class Classificationstore extends Base
         }
 
         return $id;
+    }
+
+    /**
+     * Core's conversion answers null for an id that is no image asset, which would clear the slot or, for a
+     * hotspot image, store an empty one, and a gallery keeps such an item empty; an id is refused instead, null
+     * clears. An image and a hotspot image are one descriptor, a gallery a list of them.
+     *
+     * @throws ClientSafeException
+     */
+    private function prepareImage(KeyGroupRelation $relation, mixed $value): mixed
+    {
+        foreach (is_array($value) && array_is_list($value) ? $value : [$value] as $item) {
+            if (!is_array($item) || !isset($item['id'])) {
+                continue;
+            }
+
+            try {
+                ImageAssetResolver::resolve($item['id']);
+            } catch (ClientSafeException $exception) {
+                throw new ClientSafeException(
+                    sprintf('The classification store key "%s": %s', $relation->getName(), $exception->getMessage()),
+                    0,
+                    $exception
+                );
+            }
+        }
+
+        return $value;
     }
 
     /**
