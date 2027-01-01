@@ -57,6 +57,14 @@ final class MutationType extends ObjectType
     use ElementIdentificationTrait;
     use ElementTagTrait;
 
+    private const CREATING_FAILED = 'creating failed';
+
+    private const SAVING_FAILED = 'saving failed';
+
+    private const UPDATING_FAILED = 'updating failed';
+
+    private const DELETING_FAILED = 'deleting failed';
+
     /** @var array */
     public static $documentElementTypes = null;
 
@@ -670,7 +678,7 @@ final class MutationType extends ObjectType
                         } catch (\Exception $e) {
                             return [
                                 'success' => false,
-                                'message' => self::failureMessage($e, 'creating failed', true),
+                                'message' => self::failureMessage($e, self::CREATING_FAILED, true),
                             ];
                         }
 
@@ -796,7 +804,7 @@ final class MutationType extends ObjectType
                         } catch (\Exception $e) {
                             return [
                                 'success' => false,
-                                'message' => self::failureMessage($e, 'deleting failed'),
+                                'message' => self::failureMessage($e, self::DELETING_FAILED),
                             ];
                         }
                     },
@@ -957,7 +965,7 @@ final class MutationType extends ObjectType
             } catch (\Exception $e) {
                 return [
                     'success' => false,
-                    'message' => self::failureMessage($e, 'updating failed'),
+                    'message' => self::failureMessage($e, self::UPDATING_FAILED),
                 ];
             }
 
@@ -1097,7 +1105,7 @@ final class MutationType extends ObjectType
                     } catch (\Exception $e) {
                         return [
                             'success' => false,
-                            'message' => self::failureMessage($e, 'saving failed', true),
+                            'message' => self::failureMessage($e, self::SAVING_FAILED, true),
                         ];
                     }
 
@@ -1484,7 +1492,7 @@ final class MutationType extends ObjectType
                     } catch (\Exception $e) {
                         return [
                             'success' => false,
-                            'message' => self::failureMessage($e, 'updating failed'),
+                            'message' => self::failureMessage($e, self::UPDATING_FAILED),
                         ];
                     }
 
@@ -1573,7 +1581,7 @@ final class MutationType extends ObjectType
                                 'message' => $type . ' ' . $idOrPath . ' deleted',
                             ];
                     } catch (\Exception $e) {
-                        $result['message'] = self::failureMessage($e, 'deleting failed');
+                        $result['message'] = self::failureMessage($e, self::DELETING_FAILED);
                     }
 
                     return $result;
@@ -1653,7 +1661,7 @@ final class MutationType extends ObjectType
                     } catch (\Exception $e) {
                         return [
                             'success' => false,
-                            'message' => self::failureMessage($e, 'deleting failed'),
+                            'message' => self::failureMessage($e, self::DELETING_FAILED),
                         ];
                     }
                 },
