@@ -45,7 +45,8 @@ final class UpdateController extends AbstractApiController
 
     public function __construct(
         SerializerInterface $serializer,
-        private readonly ConfigurationServiceInterface $configurationService
+        private readonly ConfigurationServiceInterface $configurationService,
+        private readonly GraphQlConfigurationGuard $graphQlConfigurationGuard
     ) {
         parent::__construct($serializer);
     }
@@ -88,6 +89,8 @@ final class UpdateController extends AbstractApiController
         string $name,
         #[MapRequestPayload] UpdateConfiguration $updateConfiguration
     ): JsonResponse {
+        $this->graphQlConfigurationGuard->ensureGraphQl($name);
+
         $modificationDate = $this->configurationService->updateConfiguration(
             $name,
             $updateConfiguration->getConfiguration(),
