@@ -60,6 +60,8 @@ class MutationFailureMessageTest extends Unit
 
     private const LOCKED = 'element is locked';
 
+    private const UPDATING_FAILED = 'updating failed';
+
     private ?KernelInterface $previousKernel;
 
     private AbstractLogger $logger;
@@ -96,7 +98,9 @@ class MutationFailureMessageTest extends Unit
 
         // the type the create and update mutations of the class return
         $this->previousDefinitions = ClassTypeDefinitions::$definitions;
-        ClassTypeDefinitions::$definitions[self::CLASS_NAME] = new ObjectType(['name' => self::CLASS_NAME, 'fields' => []]);
+        ClassTypeDefinitions::$definitions[self::CLASS_NAME] = new ObjectType(
+            ['name' => self::CLASS_NAME, 'fields' => []]
+        );
     }
 
     protected function tearDown(): void
@@ -116,25 +120,27 @@ class MutationFailureMessageTest extends Unit
 
     /**
      * @return array<string, array{string, string, class-string, int, string, string}>
-     *                        mutation, element type, element class, failing save, generic text, text of a plain exception
+     *     mutation, element type, element class, failing save, generic text, text of a plain exception
      */
     public static function failingSaves(): array
     {
         return [
             'updateAssetFolder' => [
-                'updateAssetFolder', 'asset', Asset\Folder::class, 1, 'updating failed', self::LOCKED,
+                'updateAssetFolder', 'asset', Asset\Folder::class, 1, self::UPDATING_FAILED, self::LOCKED,
             ],
             'updateObjectFolder' => [
-                'updateObjectFolder', 'object', DataObject\Folder::class, 1, 'updating failed', self::LOCKED,
+                'updateObjectFolder', 'object', DataObject\Folder::class, 1, self::UPDATING_FAILED, self::LOCKED,
             ],
             'updateDocumentFolder' => [
-                'updateDocumentFolder', 'document', Document\Folder::class, 1, 'updating failed', self::LOCKED,
+                'updateDocumentFolder', 'document', Document\Folder::class, 1, self::UPDATING_FAILED, self::LOCKED,
             ],
             'update<Class>' => [
-                'update' . self::CLASS_NAME, 'object', DataObject\Concrete::class, 1, 'updating failed', self::LOCKED,
+                'update' . self::CLASS_NAME, 'object', DataObject\Concrete::class, 1,
+                self::UPDATING_FAILED, self::LOCKED,
             ],
             'create<Class>, first save' => [
-                'create' . self::CLASS_NAME, 'object', DataObject\Concrete::class, 1, 'updating failed', self::LOCKED,
+                'create' . self::CLASS_NAME, 'object', DataObject\Concrete::class, 1,
+                self::UPDATING_FAILED, self::LOCKED,
             ],
             'create<Class>, second save' => [
                 'create' . self::CLASS_NAME, 'object', DataObject\Concrete::class, 2, 'creating failed',
@@ -172,7 +178,7 @@ class MutationFailureMessageTest extends Unit
         int $failingSave,
         string $generic
     ): void {
-        foreach (self::internalErrors() as [$error]) {
+        foreach (static::internalErrors() as [$error]) {
             $this->logger->messages = [];
 
             $result = $this->mutate($mutation, $type, $class, $error, $failingSave);
@@ -296,12 +302,13 @@ class MutationFailureMessageTest extends Unit
     {
         $service = (new \ReflectionClass(Service::class))->newInstanceWithoutConstructor();
         $assetTypes = new Container();
-        $assetTypes->set('asset', new class() {
+        $generator = new class() {
             public function build(): Type
             {
                 return Type::string();
             }
-        });
+        };
+        $assetTypes->set('asset', $generator);
         (new ReflectionProperty($service, 'assetTypeGeneratorFactories'))->setValue($service, $assetTypes);
         (new ReflectionProperty($service, 'assetDataTypes'))->setValue($service, ['asset_input' => Type::string()]);
 
@@ -364,7 +371,7 @@ class MutationFailureMessageTest extends Unit
 
                 public function save(array $parameters = []): static
                 {
-                    throw self::$error;
+                    throw static::$error;
                 }
             };
             class_alias($asset::class, $alias);
