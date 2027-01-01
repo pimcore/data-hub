@@ -23,6 +23,7 @@ use Pimcore\Bundle\DataHubBundle\PimcoreDataHubBundle;
 use Pimcore\Bundle\DataHubBundle\WorkspaceHelper;
 use Pimcore\Cache\RuntimeCache;
 use Pimcore\Model\DataObject\Folder;
+use Psr\Log\AbstractLogger;
 use ReflectionProperty;
 use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\EventDispatcher\EventDispatcher;
@@ -53,6 +54,8 @@ class WorkspaceHelperPermissionEventTest extends Unit
 
     private EventDispatcher $dispatcher;
 
+    private AbstractLogger $logger;
+
     protected function setUp(): void
     {
         $this->previousKernel = \Pimcore::getKernel();
@@ -65,6 +68,8 @@ class WorkspaceHelperPermissionEventTest extends Unit
         $this->dispatcher = new EventDispatcher();
         $container = new Container();
         $container->set('event_dispatcher', $this->dispatcher);
+        $this->logger = $this->collectingLogger();
+        $container->set('monolog.logger.pimcore', $this->logger);
         $kernel = $this->createMock(KernelInterface::class);
         $kernel->method('getContainer')->willReturn($container);
         $this->setKernel($kernel);
@@ -121,13 +126,48 @@ class WorkspaceHelperPermissionEventTest extends Unit
         WorkspaceHelper::checkPermission($this->rootFolder(), self::READ);
     }
 
+    public function testDenialDoesNotNameTheElementAndLogsIt(): void
+    {
+        $this->grantReadOnRoot();
+        $this->denyInListener();
+        PimcoreDataHubBundle::setNotAllowedPolicy(PimcoreDataHubBundle::NOT_ALLOWED_POLICY_EXCEPTION);
+        $folder = $this->rootFolder();
+        $folder->setKey('hidden-folder');
+
+        try {
+            WorkspaceHelper::checkPermission($folder, self::READ);
+            $this->fail('the denial has to throw');
+        } catch (ClientSafeException $exception) {
+            $this->assertSame('access denied', $exception->getMessage());
+        }
+
+        $this->assertSame(['info: Data Hub: read access denied for /hidden-folder (id 1)'], $this->logger->messages);
+    }
+
+    public function testWorkspaceDenialDoesNotNameTheElementAndLogsIt(): void
+    {
+        RuntimeCache::save([], self::CACHE_KEY);
+        PimcoreDataHubBundle::setNotAllowedPolicy(PimcoreDataHubBundle::NOT_ALLOWED_POLICY_EXCEPTION);
+        $folder = $this->rootFolder();
+        $folder->setKey('hidden-folder');
+
+        try {
+            WorkspaceHelper::checkPermission($folder, self::READ);
+            $this->fail('the denial has to throw');
+        } catch (ClientSafeException $exception) {
+            $this->assertSame('read access for object denied', $exception->getMessage());
+        }
+
+        $this->assertSame(['info: Data Hub: read access denied for /hidden-folder (id 1)'], $this->logger->messages);
+    }
+
     public function testDenyingListenerOnMissingElementThrowsClientSafeExceptionWithExceptionPolicy(): void
     {
         $this->denyInListener();
         PimcoreDataHubBundle::setNotAllowedPolicy(PimcoreDataHubBundle::NOT_ALLOWED_POLICY_EXCEPTION);
 
         $this->expectException(ClientSafeException::class);
-        $this->expectExceptionMessage('access for unknown element denied');
+        $this->expectExceptionMessage('access denied');
 
         WorkspaceHelper::checkPermission(null, self::READ);
     }
@@ -166,6 +206,22 @@ class WorkspaceHelperPermissionEventTest extends Unit
         PimcoreDataHubBundle::setNotAllowedPolicy(PimcoreDataHubBundle::NOT_ALLOWED_POLICY_NULL);
 
         $this->assertFalse(WorkspaceHelper::checkPermission($this->rootFolder(), self::READ));
+    }
+
+    /**
+     * A logger that keeps the messages, to see what the code logs instead of telling the client.
+     */
+    private function collectingLogger(): AbstractLogger
+    {
+        return new class() extends AbstractLogger {
+            /** @var list<string> */
+            public array $messages = [];
+
+            public function log($level, $message, array $context = []): void
+            {
+                $this->messages[] = $level . ': ' . $message;
+            }
+        };
     }
 
     private function grantReadOnRoot(): void

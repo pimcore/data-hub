@@ -12,6 +12,7 @@
 
 namespace Pimcore\Bundle\DataHubBundle\GraphQL\Mutation;
 
+use Doctrine\DBAL\Exception as DbalException;
 use GraphQL\Type\Definition\EnumType;
 use GraphQL\Type\Definition\InputObjectType;
 use GraphQL\Type\Definition\ObjectType;
@@ -55,6 +56,14 @@ final class MutationType extends ObjectType
     use PermissionInfoTrait;
     use ElementIdentificationTrait;
     use ElementTagTrait;
+
+    private const CREATING_FAILED = 'creating failed';
+
+    private const SAVING_FAILED = 'saving failed';
+
+    private const UPDATING_FAILED = 'updating failed';
+
+    private const DELETING_FAILED = 'deleting failed';
 
     /** @var array */
     public static $documentElementTypes = null;
@@ -669,7 +678,7 @@ final class MutationType extends ObjectType
                         } catch (\Exception $e) {
                             return [
                                 'success' => false,
-                                'message' => 'creating failed: ' . $e->getMessage(),
+                                'message' => self::failureMessage($e, self::CREATING_FAILED, true),
                             ];
                         }
 
@@ -795,7 +804,7 @@ final class MutationType extends ObjectType
                         } catch (\Exception $e) {
                             return [
                                 'success' => false,
-                                'message' => $e->getMessage(),
+                                'message' => self::failureMessage($e, self::DELETING_FAILED),
                             ];
                         }
                     },
@@ -956,7 +965,7 @@ final class MutationType extends ObjectType
             } catch (\Exception $e) {
                 return [
                     'success' => false,
-                    'message' => $e->getMessage(),
+                    'message' => self::failureMessage($e, self::UPDATING_FAILED),
                 ];
             }
 
@@ -1096,7 +1105,7 @@ final class MutationType extends ObjectType
                     } catch (\Exception $e) {
                         return [
                             'success' => false,
-                            'message' => 'saving failed: ' . $e->getMessage(),
+                            'message' => self::failureMessage($e, self::SAVING_FAILED, true),
                         ];
                     }
 
@@ -1285,6 +1294,29 @@ final class MutationType extends ObjectType
     }
 
     /**
+     * The message of a mutation result for a failed save or delete. The text of a database or PHP error (a
+     * Doctrine/PDO exception or a PHP warning turned into an `\ErrorException`, also as the previous exception of
+     * another one) says more than a client needs: it is logged and replaced by the generic text. Validation and
+     * other exception texts stay, as clients rely on them.
+     */
+    private static function failureMessage(\Throwable $e, string $generic, bool $withDetail = false): string
+    {
+        for ($current = $e; $current !== null; $current = $current->getPrevious()) {
+            if (
+                $current instanceof DbalException
+                || $current instanceof \PDOException
+                || $current instanceof \ErrorException
+            ) {
+                Logger::error($generic . ': ' . $current::class . ': ' . $current->getMessage());
+
+                return $generic;
+            }
+        }
+
+        return $withDetail ? $generic . ': ' . $e->getMessage() : $e->getMessage();
+    }
+
+    /**
      * Names the parent the caller asked for, in the same precedence the create resolvers use
      * (`parentId` before `path`). It echoes the caller's own input and never the resolved parent's full path,
      * which could belong to an element outside the workspace (with the default not-allowed policy; the `exception`
@@ -1460,7 +1492,7 @@ final class MutationType extends ObjectType
                     } catch (\Exception $e) {
                         return [
                             'success' => false,
-                            'message' => $e->getMessage(),
+                            'message' => self::failureMessage($e, self::UPDATING_FAILED),
                         ];
                     }
 
@@ -1549,7 +1581,7 @@ final class MutationType extends ObjectType
                                 'message' => $type . ' ' . $idOrPath . ' deleted',
                             ];
                     } catch (\Exception $e) {
-                        $result['message'] = $e->getMessage();
+                        $result['message'] = self::failureMessage($e, self::DELETING_FAILED);
                     }
 
                     return $result;
@@ -1629,7 +1661,7 @@ final class MutationType extends ObjectType
                     } catch (\Exception $e) {
                         return [
                             'success' => false,
-                            'message' => $e->getMessage(),
+                            'message' => self::failureMessage($e, self::DELETING_FAILED),
                         ];
                     }
                 },

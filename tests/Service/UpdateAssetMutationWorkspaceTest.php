@@ -24,6 +24,7 @@ use Pimcore\Bundle\DataHubBundle\GraphQL\Service;
 use Pimcore\Bundle\DataHubBundle\PimcoreDataHubBundle;
 use Pimcore\Cache\RuntimeCache;
 use Pimcore\Model\Asset;
+use Psr\Log\NullLogger;
 use ReflectionProperty;
 use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\EventDispatcher\EventDispatcher;
@@ -70,6 +71,7 @@ class UpdateAssetMutationWorkspaceTest extends Unit
 
         $container = new Container();
         $container->set('event_dispatcher', new EventDispatcher());
+        $container->set('monolog.logger.pimcore', new NullLogger());
         // building the exception message asks Asset::getFullPath() whether this is a frontend request
         $container->set('request_stack', new RequestStack());
         $kernel = $this->createMock(KernelInterface::class);

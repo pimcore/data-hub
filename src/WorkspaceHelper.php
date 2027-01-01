@@ -21,6 +21,7 @@ use Pimcore\Cache;
 use Pimcore\Cache\RuntimeCache;
 use Pimcore\Db;
 use Pimcore\Db\Helper as DbHelper;
+use Pimcore\Logger;
 use Pimcore\Model\DataObject;
 use Pimcore\Model\DataObject\OwnerAwareFieldInterface;
 use Pimcore\Model\Document;
@@ -360,9 +361,9 @@ final class WorkspaceHelper
         $eventDispatcher->dispatch($event, PermissionEvents::PRE_CHECK);
         if (!$event->isGranted()) {
             if (PimcoreDataHubBundle::getNotAllowedPolicy() === PimcoreDataHubBundle::NOT_ALLOWED_POLICY_EXCEPTION) {
-                $path = $element?->getFullPath() ?? 'unknown element';
+                self::logDenial($element, $type);
 
-                throw new ClientSafeException('access for ' . $path . ' denied');
+                throw new ClientSafeException('access denied');
             }
 
             return false;
@@ -421,9 +422,26 @@ final class WorkspaceHelper
      */
     private static function accessDenied($element, string $type): ClientSafeException
     {
-        $subject = Service::getElementType($element) . ' ' . $element->getFullPath();
+        self::logDenial($element, $type);
 
-        return new ClientSafeException($type . ' access for ' . $subject . ' denied');
+        return new ClientSafeException($type . ' access for ' . Service::getElementType($element) . ' denied');
+    }
+
+    /**
+     * The client only learns that access is denied and for which kind of element: the path of an element
+     * outside the workspaces must not reach the response, so id and path go to the log.
+     *
+     * @param ElementInterface|OwnerAwareFieldInterface|null $element
+     */
+    private static function logDenial($element, string $type): void
+    {
+        $id = $element instanceof ElementInterface ? $element->getId() : null;
+
+        Logger::info(sprintf(
+            'Data Hub: %s access denied for %s',
+            $type,
+            $element === null ? 'unknown element' : $element->getFullPath() . ' (id ' . ($id ?? 'unknown') . ')'
+        ));
     }
 
     /**

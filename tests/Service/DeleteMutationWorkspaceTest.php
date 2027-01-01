@@ -16,6 +16,7 @@ namespace Pimcore\Bundle\DataHubBundle\Tests\Service;
 
 use Codeception\Test\Unit;
 use Doctrine\DBAL\Connection;
+use Doctrine\DBAL\Exception as DbalException;
 use GraphQL\Type\Definition\ResolveInfo;
 use Pimcore\Bundle\DataHubBundle\Configuration;
 use Pimcore\Bundle\DataHubBundle\GraphQL\Mutation\MutationType;
@@ -32,6 +33,7 @@ use Pimcore\Model\DataObject;
 use Pimcore\Model\DataObject\ClassDefinition;
 use Pimcore\Model\Document;
 use Pimcore\Model\Element\ElementInterface;
+use Psr\Log\AbstractLogger;
 use ReflectionProperty;
 use Symfony\Component\DependencyInjection\Container;
 use Symfony\Component\EventDispatcher\EventDispatcher;
@@ -64,6 +66,8 @@ class DeleteMutationWorkspaceTest extends Unit
 
     private Container $container;
 
+    private AbstractLogger $logger;
+
     private ?CoreCacheHandler $previousCacheHandler;
 
     private int $previousPolicy;
@@ -81,6 +85,8 @@ class DeleteMutationWorkspaceTest extends Unit
 
         $container = new Container();
         $container->set('event_dispatcher', new EventDispatcher());
+        $this->logger = $this->collectingLogger();
+        $container->set('monolog.logger.pimcore', $this->logger);
         // building the exception message asks Asset::getFullPath() whether this is a frontend request
         $container->set('request_stack', new RequestStack());
         $kernel = $this->createMock(KernelInterface::class);
@@ -233,9 +239,77 @@ class DeleteMutationWorkspaceTest extends Unit
         // deleteAsset and deleteDocument leave 'success' unset when the check throws
         $this->assertNotTrue($result['success'] ?? null);
         $this->assertSame(
-            'delete access for ' . $type . ' ' . self::TARGET_PATH . ' denied',
+            'delete access for ' . $type . ' denied',
             $result['message']
         );
+        $this->assertStringNotContainsString('my_folder', $result['message']);
+        $this->assertStringContainsString(
+            'delete access denied for ' . self::TARGET_PATH,
+            implode("\n", $this->logger->messages)
+        );
+    }
+
+    /**
+     * @return array<string, array{\Throwable}>
+     */
+    public static function internalErrors(): array
+    {
+        $dbal = new class('table secret_table not found') extends \RuntimeException implements DbalException {
+        };
+
+        return [
+            'database exception' => [$dbal],
+            'database exception wrapped by another one' => [new \Exception('wrapper', 0, $dbal)],
+            'PDO exception' => [new \PDOException('table secret_table not found')],
+            'PHP warning as exception' => [new \ErrorException('secret_table: file_put_contents(/var/www/x)')],
+        ];
+    }
+
+    /**
+     * @dataProvider internalErrors
+     */
+    public function testInternalErrorsGiveAGenericTextAndAreLogged(\Throwable $error): void
+    {
+        $this->workspaces('asset', []);
+        $this->target('asset', Asset\Folder::class)->method('delete')->willThrowException($error);
+
+        $result = $this->delete('deleteAssetFolder');
+
+        $this->assertFalse($result['success']);
+        $this->assertSame('deleting failed', $result['message']);
+        $this->assertStringContainsString('secret_table', implode("\n", $this->logger->messages));
+    }
+
+    /**
+     * @dataProvider deleteMutations
+     */
+    public function testInternalErrorOfEveryDeleteMutationGivesAGenericText(
+        string $mutation,
+        string $type,
+        string $class
+    ): void {
+        $this->workspaces($type, []);
+        $this->target($type, $class)->method('delete')->willThrowException(new \PDOException('secret_table'));
+
+        $result = $this->delete($mutation);
+
+        $this->assertFalse($result['success']);
+        $this->assertSame('deleting failed', $result['message']);
+    }
+
+    /**
+     * @dataProvider deleteMutations
+     */
+    public function testOtherExceptionTextsStayForTheClient(string $mutation, string $type, string $class): void
+    {
+        $this->workspaces($type, []);
+        $this->target($type, $class)->method('delete')->willThrowException(new \Exception('element is locked'));
+
+        $result = $this->delete($mutation);
+
+        $this->assertFalse($result['success']);
+        $this->assertSame('element is locked', $result['message']);
+        $this->assertSame([], $this->logger->messages);
     }
 
     /**
@@ -288,6 +362,22 @@ class DeleteMutationWorkspaceTest extends Unit
         WorkspaceHelper::deleteConfiguration($this->configuration());
 
         $this->assertFalse($this->delete('deleteAssetFolder')['success']);
+    }
+
+    /**
+     * A logger that keeps the messages, to see what the code logs instead of telling the client.
+     */
+    private function collectingLogger(): AbstractLogger
+    {
+        return new class() extends AbstractLogger {
+            /** @var list<string> */
+            public array $messages = [];
+
+            public function log($level, $message, array $context = []): void
+            {
+                $this->messages[] = $level . ': ' . $message;
+            }
+        };
     }
 
     private function configuration(): Configuration
