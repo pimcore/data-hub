@@ -131,10 +131,16 @@ class OutputCacheService implements OutputCacheServiceInterface
             return null;
         }
 
+        // json_encode keeps the types of the values, so 1, "1" and true result in different keys
+        $content = json_encode($input);
+        if ($content === false) {
+            // e.g. numbers that overflow to INF: the request cannot be keyed, so it is not cached
+            return null;
+        }
+
         $clientname = $request->attributes->getString('clientname');
 
-        // json_encode keeps the types of the values, so 1, "1" and true result in different keys
-        return md5('output_' . $clientname . json_encode($input));
+        return hash('sha256', 'output_' . $clientname . $content);
     }
 
     private function isQueryOnly(mixed $query): bool

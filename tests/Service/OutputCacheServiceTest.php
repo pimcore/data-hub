@@ -20,6 +20,14 @@ use Symfony\Component\HttpFoundation\Request;
 
 class OutputCacheServiceTest extends Unit
 {
+    private const ENDPOINT = '/api';
+
+    private const CONTENT_TYPE = 'Content-Type';
+
+    private const JSON_TYPE = 'application/json';
+
+    private const QUERY_WITH_ID = 'query Q($id: ID) { a(id: $id) }';
+
     protected $container;
 
     protected $eventDispatcher;
@@ -49,8 +57,9 @@ class OutputCacheServiceTest extends Unit
             ->getMock();
 
         $payload = '{"query":"{\n  getProductCategoryListing {\n    edges {\n      node {\n        fullpath\n      }\n    }\n  }\n}","variables":null,"operationName":null}';
-        $this->request = Request::create('/api', 'POST', ['apikey' => 'super_secret_api_key'], [], [], [], $payload);
-        $this->request->headers->set('Content-Type', 'application/json');
+        $query = ['apikey' => 'super_secret_api_key'];
+        $this->request = Request::create(self::ENDPOINT, 'POST', $query, [], [], [], $payload);
+        $this->request->headers->set(self::CONTENT_TYPE, self::JSON_TYPE);
         $this->request->request->set('clientname', 'test-datahub-config');
     }
 
@@ -161,8 +170,9 @@ class OutputCacheServiceTest extends Unit
 
     public function testMultipartRequestIsNeverCached()
     {
-        $request = Request::create('/api', 'POST', [], [], [], [], "--b\r\nContent-Disposition: form-data; name=\"operations\"\r\n\r\n{}\r\n--b--");
-        $request->headers->set('Content-Type', 'multipart/form-data; boundary=b');
+        $body = "--b\r\nContent-Disposition: form-data; name=\"operations\"\r\n\r\n{}\r\n--b--";
+        $request = Request::create(self::ENDPOINT, 'POST', [], [], [], [], $body);
+        $request->headers->set(self::CONTENT_TYPE, 'multipart/form-data; boundary=b');
 
         $this->sut->expects($this->never())->method('loadFromCache');
         $this->sut->expects($this->never())->method('saveToCache');
@@ -173,7 +183,7 @@ class OutputCacheServiceTest extends Unit
 
     public function testRequestWithoutJsonBodyIsNeverCached()
     {
-        $request = Request::create('/api', 'GET');
+        $request = Request::create(self::ENDPOINT, 'GET');
 
         $this->sut->expects($this->never())->method('loadFromCache');
         $this->sut->expects($this->never())->method('saveToCache');
@@ -211,7 +221,8 @@ class OutputCacheServiceTest extends Unit
     {
         $this->sut->expects($this->once())->method('saveToCache');
 
-        $this->sut->save($this->jsonRequest(['query' => 'query Q { a }', 'operationName' => 'Q']), new JsonResponse([]));
+        $request = $this->jsonRequest(['query' => 'query Q { a }', 'operationName' => 'Q']);
+        $this->sut->save($request, new JsonResponse([]));
     }
 
     public function testValuesOfDifferentTypesResultInDifferentKeys()
@@ -225,7 +236,7 @@ class OutputCacheServiceTest extends Unit
 
         $variants = [1, '1', true, false, null, '', 0, '0', [], 1.5];
         foreach ($variants as $value) {
-            $this->sut->load($this->jsonRequest(['query' => 'query Q($id: ID) { a(id: $id) }', 'variables' => ['id' => $value]]));
+            $this->sut->load($this->jsonRequest(['query' => self::QUERY_WITH_ID, 'variables' => ['id' => $value]]));
         }
 
         $this->assertCount(count($variants), $keys);
@@ -248,10 +259,31 @@ class OutputCacheServiceTest extends Unit
         $this->assertSame($keys[0], $keys[1]);
     }
 
+    public function testRequestThatCannotBeEncodedIsNeverCached()
+    {
+        // 1e999 is decoded to INF, which json_encode cannot encode
+        $request = Request::create(
+            self::ENDPOINT,
+            'POST',
+            [],
+            [],
+            [],
+            [],
+            '{"query":"query Q($x: Float) { a(x: $x) }","variables":{"x":1e999}}'
+        );
+        $request->headers->set(self::CONTENT_TYPE, self::JSON_TYPE);
+
+        $this->sut->expects($this->never())->method('loadFromCache');
+        $this->sut->expects($this->never())->method('saveToCache');
+
+        $this->assertNull($this->sut->load($request));
+        $this->sut->save($request, new JsonResponse(['data' => 123]));
+    }
+
     private function jsonRequest(array $payload): Request
     {
-        $request = Request::create('/api', 'POST', [], [], [], [], json_encode($payload));
-        $request->headers->set('Content-Type', 'application/json');
+        $request = Request::create(self::ENDPOINT, 'POST', [], [], [], [], json_encode($payload));
+        $request->headers->set(self::CONTENT_TYPE, self::JSON_TYPE);
 
         return $request;
     }
