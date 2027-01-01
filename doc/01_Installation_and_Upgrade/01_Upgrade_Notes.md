@@ -6,6 +6,12 @@ description: Breaking changes and migration steps per release.
 # Upgrade Notes
 
 ## Upgrade to 2026.4.1
+- [GraphQL] With `output_cache_enabled`, requests containing a mutation, multipart requests (file uploads) and requests
+whose body is not a parsable JSON GraphQL document are no longer answered from or stored in the output cache. The cache
+key now distinguishes values of different types in the variables (e.g. `1` and `"1"`); existing entries are not hit
+again and expire after `output_cache_lifetime`. Projects that relied on the cache to answer repeated mutations or
+uploads now see them executed every time. For these requests the `OutputCacheEvents::PRE_LOAD` event is no longer
+dispatched either.
 - [GraphQL] Renderlet editable targets outside the endpoint's workspace now resolve to `null`, including the
 renderlet's `id`, `type` and `subtype`.
 - [Configuration] API keys declared as `%env(...)%` placeholders in a configuration's YAML file (in the write target

@@ -118,6 +118,10 @@ pimcore_data_hub:
 ```
 By default the cache is disabled but if it is enabled and you don't specify a value for `output_cache_lifetime`, its default value is set to 30 seconds.
 
+Only queries sent as a JSON body are cached. Requests containing a mutation, multipart requests (file uploads)
+and requests that cannot be parsed are always executed. The cache key is built from the query, the operation name and
+the variables, so values of different types (e.g. `1` and `"1"`) are cached separately.
+
 ### Disable Output Cache for a Single Request (Only in DEBUG MODE)
 Just add the parameter `?pimcore_outputfilters_disabled=true` to the URL. This works in a similar way as the [Pimcore's Full Page Cache](https://github.com/pimcore/pimcore/blob/2026.x/doc/08_Development_Details/03_Cache/01_Full_Page_Cache.md).
 
